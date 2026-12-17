@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% if selected_project %} · {{ selected_project.name }}{% endif %}{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-2xl">
+  <h1 class="mb-6 text-3xl font-semibold tracking-tight text-slate-800">{{ title }}</h1>
+  <form method="post" class="space-y-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-7">
+    {% csrf_token %}
+    {% for field in form %}<div><label for="{{ field.id_for_label }}" class="field-label">{{ field.label }}</label>{{ field }}{% if field.help_text %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="mt-1 text-sm text-rose-600">{{ error }}</p>{% endfor %}</div>{% endfor %}
+    {% if form.non_field_errors %}<div class="text-sm text-rose-600">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="flex justify-end gap-3 border-t border-slate-100 pt-5">{% if is_global_links %}<a href="{% url 'global_useful_links_index' %}" class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Annuler</a>{% else %}<a href="{% url 'useful_links_index' selected_project.pk %}" class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Annuler</a>{% endif %}<button type="submit" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-600">{{ submit_label }}</button></div>
+  </form>
+</section>
+{% endblock %}

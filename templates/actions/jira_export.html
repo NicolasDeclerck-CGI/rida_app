@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}{% if manage_filters %}Gérer les filtres JIRA{% else %}Export JIRA{% endif %} · {{ selected_project.name }}{% endblock %}
+{% block content %}
+<style>
+  @keyframes jira-progress-slide { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+  .jira-progress-segment { animation: jira-progress-slide 1.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .jira-progress-segment { animation-duration: 3s; } }
+</style>
+{% if manage_filters %}
+<section class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div><h1 class="text-2xl font-semibold text-slate-800">Gérer les filtres JIRA</h1><p class="mt-1 text-sm text-slate-500">Les filtres enregistrés sont propres au projet {{ selected_project.name }}.</p></div>
+  <a href="{% url 'jira_export' selected_project.pk %}" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent">Retour à l’export</a>
+</section>
+<form method="post" class="mb-6 max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-soft">{% csrf_token %}<input type="hidden" name="action" value="create"><h2 class="font-semibold text-slate-800">Ajouter un filtre</h2><label class="field-label mt-4" for="jira-filter-name">Nom</label><input class="field" id="jira-filter-name" name="name" maxlength="180" required><label class="field-label mt-4" for="jira-filter-id">ID du filtre Jira</label><input class="field" id="jira-filter-id" name="filter_id" maxlength="40" required><button class="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600">Enregistrer</button></form>
+<section class="max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><h2 class="mb-3 font-semibold text-slate-800">Filtres enregistrés</h2>{% for filter in jira_filters %}<div class="flex items-center justify-between border-t border-slate-100 py-3"><span class="text-sm text-slate-700">{{ filter.name }} <span class="text-slate-400">· {{ filter.filter_id }}</span></span><form method="post">{% csrf_token %}<input type="hidden" name="filter_pk" value="{{ filter.pk }}"><button class="text-xs font-medium text-rose-600 hover:underline" name="action" value="delete" aria-label="Supprimer {{ filter.name }}">Supprimer</button></form></div>{% empty %}<p class="text-sm text-slate-500">Aucun filtre enregistré.</p>{% endfor %}</section>
+{% else %}
+<section class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div><h1 class="text-2xl font-semibold text-slate-800">Export JIRA</h1><p class="mt-1 text-sm text-slate-500">Sélectionnez un filtre pour consolider ses worklogs par issue parente.</p></div>
+  <a href="{% url 'jira_export' selected_project.pk %}?manage=1" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent">Gérer les filtres</a>
+</section>
+<section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div>
+      <h2 class="mb-3 font-semibold text-slate-800">Exporter depuis Jira</h2>
+      <form method="post" id="jira-export-form">{% csrf_token %}<input type="hidden" name="action" value="export"><label class="field-label" for="jira-filter-select">Filtre JIRA</label><div class="flex flex-col gap-3 sm:flex-row"><select class="field" id="jira-filter-select" name="filter_pk" required><option value="">Sélectionner un filtre</option>{% for filter in jira_filters %}<option value="{{ filter.pk }}" {% if selected_filter_id == filter.pk|stringformat:"s" %}selected{% endif %}>{{ filter.name }} · {{ filter.filter_id }}</option>{% endfor %}</select><button id="jira-export-button" class="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600">Exporter les worklogs</button></div><div id="jira-progress" class="mt-5 hidden" role="status" aria-live="polite"><div class="mb-2 flex items-center justify-between text-sm"><span class="font-medium text-slate-700">Export Jira en cours…</span><span class="text-slate-500">Cela peut prendre quelques instants.</span></div><div class="h-2 overflow-hidden rounded-full bg-indigo-100" role="progressbar" aria-label="Export Jira en cours" aria-valuetext="En cours"><div class="jira-progress-segment h-full w-2/5 rounded-full bg-accent"></div></div></div></form>
+    </div>
+    <div>
+      <h2 class="mb-3 font-semibold text-slate-800">Afficher un snapshot</h2>
+      {% if jira_snapshots %}
+      <form method="get" class="flex flex-col gap-3 sm:flex-row sm:items-end"><label class="min-w-0 flex-1"><span class="field-label">Snapshots enregistrés</span><select class="field" name="snapshot_id" required><option value="">Sélectionner un snapshot</option>{% for snapshot in jira_snapshots %}<option value="{{ snapshot.pk }}" {% if selected_snapshot.pk == snapshot.pk %}selected{% endif %}>{{ snapshot.name }} · {{ snapshot.filter_name }} · {{ snapshot.created_at|date:"d/m/Y H:i" }}</option>{% endfor %}</select></label><button class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent">Afficher</button></form>
+      {% if selected_snapshot %}<p class="mt-3 text-sm text-slate-600">Affiché : <strong>{{ selected_snapshot.name }}</strong> · filtre {{ selected_snapshot.filter_name }} · {{ selected_snapshot.created_at|date:"d/m/Y à H:i" }} <a href="{% url 'jira_export' selected_project.pk %}" class="ml-2 font-medium text-accent hover:underline">Retour à l’export courant</a></p>{% endif %}
+      {% else %}<p class="text-sm text-slate-500">Aucun snapshot enregistré pour ce projet.</p>{% endif %}
+    </div>
+  </div>
+  {% if jira_snapshots %}
+  <div class="mt-5 border-t border-slate-100 pt-4">
+    <h3 class="mb-3 text-sm font-semibold text-slate-800">Gérer les snapshots</h3>
+    <div class="divide-y divide-slate-100">
+      {% for snapshot in jira_snapshots %}
+      <div class="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <form method="post" class="flex flex-col gap-2 sm:flex-row sm:items-end">{% csrf_token %}<input type="hidden" name="action" value="rename_snapshot"><input type="hidden" name="snapshot_pk" value="{{ snapshot.pk }}"><input type="hidden" name="return_snapshot_id" value="{{ selected_snapshot.pk|default:'' }}"><label class="min-w-0 flex-1"><span class="field-label">{{ snapshot.filter_name }} · {{ snapshot.created_at|date:"d/m/Y H:i" }}</span><input class="field" name="snapshot_name" value="{{ snapshot.name }}" maxlength="180" required></label><button class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent">Renommer</button></form>
+        <form method="post" onsubmit="return confirm('Supprimer ce snapshot ?');">{% csrf_token %}<input type="hidden" name="action" value="delete_snapshot"><input type="hidden" name="snapshot_pk" value="{{ snapshot.pk }}"><input type="hidden" name="return_snapshot_id" value="{{ selected_snapshot.pk|default:'' }}"><button class="rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Supprimer</button></form>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% if result_groups and not is_snapshot %}<form method="post" class="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">{% csrf_token %}<input type="hidden" name="action" value="save_snapshot"><label class="min-w-56 flex-1"><span class="field-label">Nom du snapshot</span><input class="field" type="text" name="snapshot_name" maxlength="180" placeholder="Ex. Point projet du 15/01" required></label><button class="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-accent hover:bg-indigo-100">Enregistrer ce snapshot</button></form>{% endif %}
+{% if selected_snapshot %}<p class="mb-4 text-sm text-slate-600">Snapshot affiché : <strong>{{ selected_snapshot.name }}</strong> · filtre {{ selected_snapshot.filter_name }} · enregistré le {{ selected_snapshot.created_at|date:"d/m/Y à H:i" }}</p>{% endif %}
+{% if result_groups %}
+{% if missing_participants %}<section id="jira-missing-participants" class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-5"><h2 class="font-semibold text-amber-900">Coefficients à renseigner</h2><p class="mt-1 text-sm text-amber-800">Ces participants sont convertis avec le coefficient par défaut de 8 h/j. Vous pouvez renseigner leur coefficient ici.</p><ul class="mt-3 divide-y divide-amber-200">{% for participant in missing_participants %}<li data-jira-missing="{{ participant }}" class="flex flex-wrap items-center justify-between gap-3 py-2"><span class="text-sm font-medium text-slate-700">{{ participant }}</span><button type="button" data-jira-set-coefficient="{{ participant }}" class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">Renseigner un coefficient</button></li>{% endfor %}</ul></section>{% endif %}
+<section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+  <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-4"><div><h2 class="font-semibold text-slate-800">Résultats de l’export</h2><p class="mt-1 text-xs text-slate-500">{{ result_groups|length }} issue(s) parente · valeurs converties en jours</p></div><div class="grid w-full gap-3 sm:w-auto sm:grid-cols-3"><div class="min-w-44 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3"><p class="text-xs font-medium text-slate-500">Original Estimate total</p><p id="jira-total-original" class="mt-1 text-xl font-semibold text-slate-800">{{ total_original_estimate_days|floatformat:2 }} j</p></div><div class="min-w-44 rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3"><p class="text-xs font-medium text-indigo-700">Atterrissage total</p><p id="jira-total-landing" class="mt-1 text-xl font-semibold text-accent">{{ total_landing_days|floatformat:2 }} j</p></div><div class="min-w-44 rounded-lg border border-slate-200 bg-white px-4 py-3"><p class="text-xs font-medium text-slate-500">Delta global</p><p id="jira-total-delta" class="mt-1 text-xl font-semibold {% if total_delta_days > 0 %}text-rose-700{% elif total_delta_days < 0 %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if total_delta_days > 0 %}+{% endif %}{{ total_delta_days|floatformat:2 }} j</p></div></div></div>
+  <div id="jira-results-grid" class="grid grid-cols-1 w-full min-w-0 gap-0">
+    <div class="w-full min-w-0 overflow-x-auto"><table id="jira-summary-table" class="w-full min-w-[1020px] text-left"><thead class="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-400"><tr><th class="px-4 py-3">Issue parente</th><th class="px-4 py-3">Résumé</th><th class="px-4 py-3 text-right">Réel (j)</th><th class="px-4 py-3 text-right">Original Estimate (j)</th><th class="px-4 py-3 text-right">Restant (j)</th><th class="px-4 py-3 text-right">Atterrissage (j)</th><th class="px-4 py-3 text-right">Delta (j)</th><th class="px-4 py-3">Détail</th></tr></thead><tbody class="divide-y divide-slate-100">
+    {% for group in result_groups %}<tr data-jira-group="{{ forloop.counter0 }}" class="align-top hover:bg-slate-50/60"><td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-slate-700">{{ group.key }}</td><td class="px-4 py-4 text-sm text-slate-600">{{ group.summary|default:"—" }}</td><td data-jira-actual class="whitespace-nowrap px-4 py-4 text-right text-sm font-semibold text-slate-800">{{ group.actual_days|floatformat:2 }} j</td><td class="whitespace-nowrap px-4 py-4 text-right text-sm text-slate-700">{{ group.original_estimate_days|floatformat:2 }} j</td><td data-jira-remaining class="whitespace-nowrap px-4 py-4 text-right text-sm text-slate-700">{{ group.remaining_estimate_days|floatformat:2 }} j</td><td data-jira-landing class="whitespace-nowrap px-4 py-4 text-right text-sm font-semibold text-accent">{{ group.landing_days|floatformat:2 }} j</td><td data-jira-delta class="whitespace-nowrap px-4 py-4 text-right text-sm font-semibold {% if group.delta_days > 0 %}text-rose-700{% elif group.delta_days < 0 %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if group.delta_days > 0 %}+{% endif %}{{ group.delta_days|floatformat:2 }} j</td><td class="px-4 py-4"><button type="button" class="whitespace-nowrap text-sm font-medium text-accent hover:underline" data-jira-detail="jira-detail-{{ forloop.counter }}" data-jira-title="{{ group.key }} · {{ group.summary }}" aria-controls="jira-detail-{{ forloop.counter }}" aria-pressed="false">Afficher</button></td></tr>{% endfor %}
+    </tbody></table></div>
+    <div id="jira-detail-splitter" class="hidden w-2 cursor-col-resize touch-none bg-slate-100 transition-colors hover:bg-indigo-200 focus:bg-indigo-200 focus:outline-none" role="separator" aria-label="Ajuster la largeur du volet de détail" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="900" aria-valuenow="560" tabindex="0"></div>
+    <aside id="jira-detail-pane" class="hidden border-t border-slate-200 bg-slate-50/60 p-4 lg:border-l lg:border-t-0" aria-label="Détail des worklogs" aria-live="polite"><div class="mb-3 flex items-center justify-between gap-3"><h3 id="jira-detail-title" class="font-semibold text-slate-800">Détail des worklogs</h3><button type="button" id="jira-detail-close" class="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-slate-500 hover:bg-slate-200 hover:text-slate-800" aria-label="Masquer le volet de détail" title="Masquer le détail">Masquer</button></div>
+    {% for group in result_groups %}<div id="jira-detail-{{ forloop.counter }}" data-jira-panel class="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white"><table class="w-full min-w-[620px] text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase tracking-wide text-slate-500"><tr><th class="px-3 py-2">Ticket</th><th class="px-3 py-2">Résumé</th><th class="px-3 py-2">Auteur</th><th class="px-3 py-2">Date</th><th class="px-3 py-2">Durée (h)</th><th class="px-3 py-2">Durée (j)</th></tr></thead><tbody class="divide-y divide-slate-100">{% for worklog in group.worklogs %}<tr><td class="px-3 py-2 font-medium">{{ worklog.issue_key }}</td><td class="px-3 py-2">{{ worklog.issue_summary }}</td><td class="px-3 py-2">{{ worklog.author }}</td><td class="whitespace-nowrap px-3 py-2">{{ worklog.started }}</td><td class="whitespace-nowrap px-3 py-2">{{ worklog.hours|floatformat:2 }} h</td><td data-jira-worklog-days data-jira-author="{{ worklog.author }}" data-jira-hours="{{ worklog.hours }}" class="whitespace-nowrap px-3 py-2">{{ worklog.days|floatformat:2 }} j</td></tr>{% empty %}<tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">Aucun worklog pour cette issue parente.</td></tr>{% endfor %}</tbody></table></div>{% endfor %}</aside>
+  </div>
+</section>
+{{ conversion_data|json_script:"jira-conversion-data" }}
+{{ coefficients|json_script:"jira-participant-coefficients" }}
+<dialog id="jira-coefficient-dialog" class="w-[calc(100%-2rem)] max-w-md rounded-xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/40"><form id="jira-coefficient-form" class="p-6">{% csrf_token %}<h2 class="text-lg font-semibold text-slate-800">Renseigner un coefficient</h2><p id="jira-coefficient-participant" class="mt-1 text-sm text-slate-600"></p><input type="hidden" name="participant_name"><label for="jira-hours-per-day" class="field-label mt-5">Heures correspondant à une journée</label><input id="jira-hours-per-day" class="field" type="number" name="hours_per_day" min="0.01" step="0.01" value="8" required><p class="mt-1 text-xs text-slate-500">Ce coefficient sera conservé et utilisé pour cet auteur dans les prochains exports.</p><p id="jira-coefficient-error" class="mt-3 hidden text-sm text-rose-700" role="alert"></p><div class="mt-6 flex justify-end gap-2"><button type="button" id="jira-coefficient-cancel" class="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600">Annuler</button><button type="submit" class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Enregistrer</button></div></form></dialog>
+{% elif request.method == "POST" and request.POST.action == "export" %}<section class="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Aucun worklog trouvé pour ce filtre.</section>{% endif %}
+{% endif %}
+<script>
+  const jiraSummaryTable = document.getElementById('jira-summary-table');
+  if (jiraSummaryTable) {
+    const jiraHeaders = Array.from(jiraSummaryTable.tHead.rows[0].cells);
+    const jiraSortTypes = ['text', 'text', 'number', 'number', 'number', 'number', 'number'];
+    let activeSortColumn = -1;
+    let sortAscending = true;
+    jiraHeaders.slice(0, -1).forEach((header, index) => {
+      const label = header.textContent.trim();
+      header.setAttribute('aria-sort', 'none');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'inline-flex items-center gap-1 font-bold text-current hover:text-accent';
+      button.setAttribute('aria-label', `Trier par ${label} par ordre croissant`);
+      button.innerHTML = `${label} <span aria-hidden="true">↕</span>`;
+      button.addEventListener('click', () => {
+        sortAscending = activeSortColumn === index ? !sortAscending : true;
+        activeSortColumn = index;
+        jiraHeaders.forEach((cell, cellIndex) => {
+          if (cellIndex < jiraHeaders.length - 1) {
+            cell.setAttribute('aria-sort', cellIndex === index ? (sortAscending ? 'ascending' : 'descending') : 'none');
+            const sortButton = cell.querySelector('button');
+            if (sortButton) {
+              sortButton.setAttribute('aria-label', `Trier par ${sortButton.textContent.trim().replace(/[↕↑↓]/g, '').trim()} par ordre ${cellIndex === index && !sortAscending ? 'décroissant' : 'croissant'}`);
+              sortButton.querySelector('span').textContent = cellIndex === index ? (sortAscending ? '↑' : '↓') : '↕';
+            }
+          }
+        });
+        const rows = Array.from(jiraSummaryTable.tBodies[0].querySelectorAll('tr[data-jira-group]'));
+        rows.sort((a, b) => {
+          const first = a.cells[index].textContent.trim();
+          const second = b.cells[index].textContent.trim();
+          let comparison;
+          if (jiraSortTypes[index] === 'number') {
+            const firstNumber = Number.parseFloat(first.replace(',', '.'));
+            const secondNumber = Number.parseFloat(second.replace(',', '.'));
+            comparison = (Number.isNaN(firstNumber) ? -Infinity : firstNumber) - (Number.isNaN(secondNumber) ? -Infinity : secondNumber);
+          } else {
+            comparison = first.localeCompare(second, 'fr', { numeric: true, sensitivity: 'base' });
+          }
+          if (comparison === 0) comparison = Number(a.dataset.jiraGroup) - Number(b.dataset.jiraGroup);
+          return sortAscending ? comparison : -comparison;
+        });
+        rows.forEach((row) => jiraSummaryTable.tBodies[0].appendChild(row));
+      });
+      header.replaceChildren(button);
+    });
+  }
+  const conversionDataNode = document.getElementById('jira-conversion-data');
+  const coefficientDataNode = document.getElementById('jira-participant-coefficients');
+  const jiraConversionGroups = conversionDataNode ? JSON.parse(conversionDataNode.textContent) : [];
+  const jiraCoefficients = new Map(coefficientDataNode ? Object.entries(JSON.parse(coefficientDataNode.textContent)).map(([name, value]) => [name, Number(value)]) : []);
+  const setDayValue = (element, value) => { if (element) element.textContent = `${value.toFixed(2)} j`; };
+  const recalculateJiraDays = () => {
+    let totalOriginal = 0;
+    let totalLanding = 0;
+    jiraConversionGroups.forEach((group) => {
+      const actual = group.worklogs.reduce((sum, worklog) => sum + worklog.hours / (jiraCoefficients.get(worklog.author) || 8), 0);
+      const original = group.original_estimate_hours / 8;
+      const remaining = group.remaining_estimate_hours / 8;
+      const landing = actual + remaining;
+      totalOriginal += original;
+      totalLanding += landing;
+      const row = document.querySelector(`[data-jira-group="${group.index}"]`);
+      setDayValue(row?.querySelector('[data-jira-actual]'), actual);
+      setDayValue(row?.querySelector('[data-jira-remaining]'), remaining);
+      setDayValue(row?.querySelector('[data-jira-landing]'), landing);
+      const deltaCell = row?.querySelector('[data-jira-delta]');
+      const delta = landing - original;
+      if (deltaCell) {
+        deltaCell.textContent = `${delta > 0 ? '+' : ''}${delta.toFixed(2)} j`;
+        deltaCell.classList.remove('text-rose-700', 'text-emerald-700', 'text-slate-500');
+        deltaCell.classList.add(delta > 0 ? 'text-rose-700' : delta < 0 ? 'text-emerald-700' : 'text-slate-500');
+      }
+    });
+    document.querySelectorAll('[data-jira-worklog-days]').forEach((cell) => {
+      const author = cell.dataset.jiraAuthor;
+      const coefficient = jiraCoefficients.get(author) || 8;
+      setDayValue(cell, Number(cell.dataset.jiraHours) / coefficient);
+    });
+    setDayValue(document.getElementById('jira-total-original'), totalOriginal);
+    setDayValue(document.getElementById('jira-total-landing'), totalLanding);
+    const totalDelta = totalLanding - totalOriginal;
+    const totalDeltaElement = document.getElementById('jira-total-delta');
+    if (totalDeltaElement) {
+      totalDeltaElement.textContent = `${totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(2)} j`;
+      totalDeltaElement.classList.remove('text-rose-700', 'text-emerald-700', 'text-slate-500');
+      totalDeltaElement.classList.add(totalDelta > 0 ? 'text-rose-700' : totalDelta < 0 ? 'text-emerald-700' : 'text-slate-500');
+    }
+  };
+  const coefficientDialog = document.getElementById('jira-coefficient-dialog');
+  const coefficientForm = document.getElementById('jira-coefficient-form');
+  document.querySelectorAll('[data-jira-set-coefficient]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.jiraSetCoefficient;
+      coefficientForm.elements.participant_name.value = name;
+      coefficientForm.elements.hours_per_day.value = jiraCoefficients.get(name) || 8;
+      document.getElementById('jira-coefficient-participant').textContent = name;
+      document.getElementById('jira-coefficient-error').classList.add('hidden');
+      coefficientDialog.showModal();
+    });
+  });
+  document.getElementById('jira-coefficient-cancel')?.addEventListener('click', () => coefficientDialog.close());
+  coefficientForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const error = document.getElementById('jira-coefficient-error');
+    error.classList.add('hidden');
+    const submitButton = coefficientForm.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    try {
+      const response = await fetch("{% url 'save_jira_participant_coefficient' %}", {
+        method: 'POST',
+        headers: { 'X-CSRFToken': coefficientForm.elements.csrfmiddlewaretoken.value },
+        body: new FormData(coefficientForm),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible d’enregistrer le coefficient.');
+      jiraCoefficients.set(payload.participant_name, payload.hours_per_day);
+      recalculateJiraDays();
+      document.querySelectorAll('[data-jira-missing]').forEach((item) => {
+        if (item.dataset.jiraMissing === payload.participant_name) item.remove();
+      });
+      if (!document.querySelector('[data-jira-missing]')) document.getElementById('jira-missing-participants')?.classList.add('hidden');
+      coefficientDialog.close();
+    } catch (saveError) {
+      error.textContent = saveError.message;
+      error.classList.remove('hidden');
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+  const jiraResultsGrid = document.getElementById('jira-results-grid');
+  const jiraDetailPane = document.getElementById('jira-detail-pane');
+  const jiraDetailSplitter = document.getElementById('jira-detail-splitter');
+  let jiraLeftColumnWidth = 0;
+  const jiraDesktopLayout = window.matchMedia('(min-width: 1024px)');
+  const setJiraColumnWidth = (requestedWidth) => {
+    if (!jiraResultsGrid || !jiraDesktopLayout.matches) return;
+    const availableWidth = jiraResultsGrid.clientWidth;
+    const leftMinimum = 360;
+    const rightMinimum = 300;
+    jiraLeftColumnWidth = Math.max(leftMinimum, Math.min(requestedWidth, availableWidth - rightMinimum - 8));
+    jiraResultsGrid.style.gridTemplateColumns = `${jiraLeftColumnWidth}px 8px minmax(${rightMinimum}px, 1fr)`;
+    jiraDetailSplitter?.setAttribute('aria-valuenow', String(Math.round(availableWidth - jiraLeftColumnWidth - 8)));
+  };
+  const showJiraDetailPane = () => {
+    jiraDetailPane?.classList.remove('hidden');
+    if (jiraDesktopLayout.matches) {
+      jiraDetailSplitter?.classList.remove('hidden');
+      setJiraColumnWidth(jiraLeftColumnWidth || jiraResultsGrid.clientWidth * 0.62);
+    } else {
+      jiraResultsGrid.style.gridTemplateColumns = '';
+      jiraDetailSplitter?.classList.add('hidden');
+    }
+  };
+  const hideJiraDetailPane = () => {
+    jiraDetailPane?.classList.add('hidden');
+    jiraDetailSplitter?.classList.add('hidden');
+    jiraResultsGrid.style.gridTemplateColumns = '';
+    document.querySelectorAll('[data-jira-panel]').forEach((panel) => panel.classList.add('hidden'));
+    document.querySelectorAll('[data-jira-detail]').forEach((button) => {
+      button.setAttribute('aria-pressed', 'false');
+      button.classList.remove('font-bold');
+    });
+  };
+  document.getElementById('jira-detail-close')?.addEventListener('click', hideJiraDetailPane);
+  document.querySelectorAll('[data-jira-detail]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-jira-detail]').forEach((item) => {
+        item.setAttribute('aria-pressed', 'false');
+        item.classList.remove('font-bold');
+      });
+      document.querySelectorAll('[data-jira-panel]').forEach((panel) => panel.classList.add('hidden'));
+      showJiraDetailPane();
+      document.getElementById(button.dataset.jiraDetail)?.classList.remove('hidden');
+      document.getElementById('jira-detail-title').textContent = button.dataset.jiraTitle;
+      button.setAttribute('aria-pressed', 'true');
+      button.classList.add('font-bold');
+    });
+  });
+  if (jiraDetailSplitter) {
+    let dragging = false;
+    jiraDetailSplitter.addEventListener('pointerdown', (event) => {
+      if (!jiraDesktopLayout.matches) return;
+      dragging = true;
+      jiraDetailSplitter.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    jiraDetailSplitter.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      setJiraColumnWidth(event.clientX - jiraResultsGrid.getBoundingClientRect().left);
+    });
+    jiraDetailSplitter.addEventListener('pointerup', () => { dragging = false; });
+    jiraDetailSplitter.addEventListener('pointercancel', () => { dragging = false; });
+    jiraDetailSplitter.addEventListener('keydown', (event) => {
+      if (!jiraDesktopLayout.matches || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      setJiraColumnWidth(jiraLeftColumnWidth + (event.key === 'ArrowLeft' ? -24 : 24));
+    });
+  }
+  jiraDesktopLayout.addEventListener('change', () => {
+    if (jiraDetailPane && !jiraDetailPane.classList.contains('hidden')) showJiraDetailPane();
+  });
+  window.addEventListener('resize', () => {
+    if (jiraDetailPane && !jiraDetailPane.classList.contains('hidden')) showJiraDetailPane();
+  });
+  document.getElementById('jira-export-form')?.addEventListener('submit', () => {
+    if (!document.getElementById('jira-filter-select').value) return;
+    const button = document.getElementById('jira-export-button');
+    button.disabled = true;
+    button.textContent = 'Export en cours…';
+    button.classList.add('cursor-wait', 'opacity-70');
+    document.getElementById('jira-progress').classList.remove('hidden');
+  });
+</script>
+{% endblock %}

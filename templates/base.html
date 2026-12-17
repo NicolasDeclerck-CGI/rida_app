@@ -1,0 +1,71 @@
+{% load static %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Suivi RIDA{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+  <script>tailwind.config={theme:{extend:{colors:{accent:'#5d5ce2'},fontFamily:{sans:['Inter','ui-sans-serif','system-ui']},boxShadow:{soft:'0 8px 30px rgba(27,39,51,.05)'}}}}</script>
+  <style>
+    body{background:#f7f8fa;color:#252a31}.field{width:100%;border:1px solid #e1e5eb;border-radius:.65rem;background:white;padding:.65rem .8rem;outline:0;transition:.15s}.field:focus{border-color:#9695ee;box-shadow:0 0 0 3px #5d5ce21c}.field-label{display:block;color:#59636d;font-size:.78rem;font-weight:600;margin-bottom:.4rem}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:.3rem .6rem;font-size:.7rem;font-weight:650;white-space:nowrap}.pill-todo{background:#f0f1f3;color:#69737d}.pill-doing{background:#fff4d8;color:#9c6900}.pill-done{background:#e9f6ef;color:#21845b}.pill-kind{background:#efefff;color:#5554c5}
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+  <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
+    <a href="{% url 'index' %}" class="flex h-[76px] shrink-0 items-center gap-3 border-b border-slate-100 px-5"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent font-semibold text-white">R</span><span><span class="block text-sm font-semibold text-slate-800">Pilotage</span><span class="block text-[11px] text-slate-400">Portefeuille projets</span></span></a>
+    <nav class="shrink-0 border-b border-slate-100 px-3 py-3" aria-label="Navigation générale"><a href="{% url 'todo_index' %}" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'todo' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">ToDo transverse</a><a href="{% url 'global_meeting_index' %}" class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'global_meetings' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Meetings</a></nav>
+    <div class="flex items-center justify-between px-5 pb-2 pt-5"><h2 class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Projets</h2><span class="text-[11px] text-slate-400">{{ navigation_projects|length }}</span></div>
+    <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3" aria-label="Liste des projets">
+      {% for project in navigation_projects %}<a href="{% url 'project_home' project.pk %}" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if selected_project.pk == project.pk %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}"><span class="min-w-0 truncate">{{ project.name }}</span></a>
+      {% empty %}<p class="px-3 py-4 text-sm leading-5 text-slate-500">Aucun projet pour le moment.</p>{% endfor %}
+    </nav>
+    <section class="shrink-0 border-t border-slate-100 px-3 py-3" aria-label="Administration"><h2 class="mb-1 px-3 text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Admin</h2><a href="{% url 'jira_members_index' %}" class="flex items-center rounded-lg px-3 py-2 text-sm {% if active_module == 'admin_members' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Membres</a></section>
+    <section class="shrink-0 border-t border-slate-100 px-3 py-3" aria-label="Liens utiles transverses">
+      <div class="mb-1 flex items-center justify-between px-3"><a href="{% url 'global_useful_links_index' %}" class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-400 hover:text-accent">Liens utiles</a><a href="{% url 'create_global_useful_link' %}" aria-label="Ajouter un lien utile transverse" title="Ajouter un lien utile transverse" class="grid h-7 w-7 place-items-center rounded-md text-accent hover:bg-indigo-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" /></svg></a></div>
+      <nav class="max-h-36 space-y-0.5 overflow-y-auto" aria-label="Liens utiles partagés">{% for link in navigation_useful_links %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" title="{{ link.name }}" class="block truncate rounded-lg px-3 py-1.5 text-xs text-slate-600 hover:bg-indigo-50 hover:text-accent">{{ link.name }}</a>{% empty %}<p class="px-3 py-2 text-xs text-slate-400">Aucun lien enregistré</p>{% endfor %}</nav>
+    </section>
+    <div class="shrink-0 border-t border-slate-100 p-4"><a href="{% url 'create_project' %}" class="flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent">＋ Nouveau projet</a></div>
+  </aside>
+  <div class="min-h-screen lg:pl-64">
+    <div class="border-b border-slate-200 bg-white lg:hidden">
+      <div class="flex items-center justify-between px-4 py-3"><a href="{% url 'index' %}" class="flex items-center gap-2 text-sm font-semibold text-slate-700"><span class="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white">R</span>Pilotage</a><a href="{% url 'create_project' %}" class="text-sm font-medium text-accent">＋ Projet</a></div>
+      <nav class="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Navigation et liste des projets"><a href="{% url 'todo_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'todo' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">ToDo</a><a href="{% url 'global_meeting_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'global_meetings' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">Meetings</a><a href="{% url 'global_useful_links_index' %}" class="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">Liens utiles</a><a href="{% url 'create_global_useful_link' %}" aria-label="Ajouter un lien utile transverse" class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-indigo-50 text-lg text-accent">＋</a>
+        {% for project in navigation_projects %}<a href="{% url 'project_home' project.pk %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if selected_project.pk == project.pk %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">{{ project.name }}</a>{% empty %}<span class="text-xs text-slate-400">Aucun projet</span>{% endfor %}
+      </nav>
+      <nav class="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Administration mobile"><a href="{% url 'jira_members_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'admin_members' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">Admin · Membres</a></nav>
+    </div>
+  <main class="mx-auto {% block main_width %}max-w-[1320px]{% endblock %} px-4 py-6 sm:px-7 sm:py-9">
+    <header class="mb-9 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600">
+        <a href="{% url 'index' %}" class="flex items-center gap-3"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent text-white shadow-sm">R</span><span>Projets</span></a>
+        {% if selected_project %}<span class="text-slate-300">/</span><a href="{% url 'project_home' selected_project.pk %}" class="hover:text-accent">{{ selected_project.name }}</a>{% endif %}
+        {% if active_module == "rida" %}<span class="text-slate-300">/</span><a href="{% url 'rida_index' selected_project.pk %}" class="hover:text-accent">RIDA</a>{% endif %}
+        {% if active_module == "risks" %}<span class="text-slate-300">/</span><a href="{% url 'risk_index' selected_project.pk %}" class="hover:text-accent">Risques</a>{% endif %}
+        {% if active_module == "flash_reports" %}<span class="text-slate-300">/</span><a href="{% url 'flash_report_index' selected_project.pk %}" class="hover:text-accent">Flash reports</a>{% endif %}
+        {% if active_module == "meetings" %}<span class="text-slate-300">/</span><a href="{% url 'meeting_index' selected_project.pk %}" class="hover:text-accent">Meetings</a>{% endif %}
+        {% if active_module == "jira_export" %}<span class="text-slate-300">/</span><a href="{% url 'jira_export' selected_project.pk %}" class="hover:text-accent">Export JIRA</a>{% endif %}
+        {% if active_module == "global_meetings" %}<span class="text-slate-300">/</span><a href="{% url 'global_meeting_index' %}" class="hover:text-accent">Meetings</a>{% endif %}
+        {% if active_module == "useful_links" %}<span class="text-slate-300">/</span><a href="{% url 'useful_links_index' selected_project.pk %}" class="hover:text-accent">Liens utiles</a>{% endif %}
+        {% if active_module == "global_useful_links" %}<span class="text-slate-300">/</span><a href="{% url 'global_useful_links_index' %}" class="hover:text-accent">Liens utiles transverses</a>{% endif %}
+        {% if active_module == "todo" %}<span class="text-slate-300">/</span><a href="{% url 'todo_index' %}" class="hover:text-accent">ToDo transverse</a>{% endif %}
+        {% if active_module == "admin_members" %}<span class="text-slate-300">/</span><a href="{% url 'jira_members_index' %}" class="hover:text-accent">Admin</a><span class="text-slate-300">/</span><span class="text-slate-800">Membres</span>{% endif %}
+      </div>
+      {% if selected_project and active_module == "rida" and not is_entry_create %}<a href="{% url 'create_entry' selected_project.pk %}" class="rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-600">＋ Nouvelle entrée</a>{% endif %}
+    </header>
+    {% if messages %}<div id="toast-stack" class="fixed bottom-4 right-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2">{% for message in messages %}<div data-toast role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}" aria-live="polite" class="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg transition duration-200 {% if message.tags == 'error' %}border-rose-200 bg-white text-rose-700{% else %}border-emerald-200 bg-white text-emerald-800{% endif %}"><span class="min-w-0 flex-1">{{ message }}</span><button type="button" data-toast-dismiss aria-label="Masquer la notification" class="-mr-1 -mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-md text-current/60 hover:bg-slate-100 hover:text-current"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button></div>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  </div>
+  <script>
+    document.querySelectorAll('[data-toast]').forEach((toast) => {
+      const dismiss = () => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 220);
+      };
+      toast.querySelector('[data-toast-dismiss]')?.addEventListener('click', dismiss);
+      setTimeout(dismiss, 5000);
+    });
+  </script>
+</body>
+</html>

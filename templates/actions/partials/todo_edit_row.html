@@ -1,0 +1,21 @@
+<tr id="todo-row-{{ task.pk }}" class="bg-indigo-50/30">
+  <td colspan="5" class="px-4 py-3">
+    <form method="post" hx-post="{% url 'todo_edit' task.pk %}" hx-target="closest tr" hx-swap="outerHTML" class="grid items-start gap-2 md:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_minmax(170px,1.3fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto_auto]">
+      {% csrf_token %}
+      <div>{{ form.title }}{% for error in form.title.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+      <div>{{ form.project }}{% for error in form.project.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+      <div>{{ form.status }}{% for error in form.status.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+      <div>{{ form.planned_date }}{% for error in form.planned_date.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+      <div class="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-6">
+        <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-600">{{ form.is_recurring }} Rendre périodique</label>
+        <div data-recurring-fields class="flex flex-wrap items-center gap-2{% if not form.is_recurring.value %} hidden{% endif %}">
+          <label for="{{ form.recurrence_frequency.id_for_label }}" class="sr-only">Fréquence</label>{{ form.recurrence_frequency }}{% for error in form.recurrence_frequency.errors %}<p class="text-xs text-rose-600">{{ error }}</p>{% endfor %}
+          <div data-custom-interval-field class="flex items-center gap-2{% if form.recurrence_frequency.value != 'custom' %} hidden{% endif %}"><label for="{{ form.custom_interval_days.id_for_label }}" class="text-sm text-slate-500">Tous les</label>{{ form.custom_interval_days }}<span class="text-sm text-slate-500">jours</span></div>{% for error in form.custom_interval_days.errors %}<p class="text-xs text-rose-600">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <button type="submit" class="rounded-lg bg-accent px-3 py-2.5 text-sm font-medium text-white hover:bg-indigo-600">Enregistrer</button>
+      <button type="button" hx-get="{% url 'todo_row' task.pk %}" hx-target="closest tr" hx-swap="outerHTML" class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50">Annuler</button>
+      {% if form.non_field_errors %}<div class="text-xs text-rose-600 md:col-span-2 xl:col-span-6">{{ form.non_field_errors }}</div>{% endif %}
+    </form>
+  </td>
+</tr>

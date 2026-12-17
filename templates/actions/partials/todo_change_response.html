@@ -1,0 +1,2 @@
+{% if show_task %}{% include "actions/partials/todo_row.html" with task=task %}{% endif %}
+{% if next_task %}{% include "actions/partials/todo_row.html" with task=next_task todo_oob=True %}{% endif %}

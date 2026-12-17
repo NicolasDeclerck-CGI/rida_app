@@ -1,0 +1,608 @@
+{
+    "version":  1,
+    "title":  "Sofinther",
+    "items":  [
+                  {
+                      "closedAt":  "2026-10-09",
+                      "id":  "1",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Réalisé en séance",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Ajouter Nicolas Declerck dans le Sharepoint partagé",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-09"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "2",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Nicolas",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Les CR de COPROJ seront ajoutés dans le sharepoint partagé",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-10-09",
+                      "id":  "3",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Demande envoyée à Corentin",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Interface",
+                      "measure":  "Communiquer les thèmes que l\u0027on souhaite aborder à chaque atelier techniques pour permettre à Frédéric d\u0027inviter les bons interlocuteurs.",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-13"
+                  },
+                  {
+                      "closedAt":  "2026-10-16",
+                      "id":  "4",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Impossible d\u0027accorder les droits à Tiphaine.",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Il faudra vérifier au prochain COPROJ que Tiphaine a bien la capacité de lancer elle-même les enregistrements",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-16"
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "5",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Ludivine",
+                      "comments":  [
+                                       {
+                                           "text":  "Action lancée, délai de mise en œuvre : 1 mois",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Mise en place d\u0027un JIRA CGI pour la gestion des tickets de recette",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-30"
+                  },
+                  {
+                      "closedAt":  "2026-10-19",
+                      "id":  "6",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Ludivine",
+                      "comments":  [
+                                       {
+                                           "text":  "Ajustements communiqués lundi 19/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Relire et communiquer les ajustements du PAQ à Sofinther pour validation",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-16"
+                  },
+                  {
+                      "closedAt":  "2026-12-07",
+                      "id":  "7",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-09",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Création des comptes AD pour le 01/12, obtention des licences prévues dans la foulée mais délai incertain côté SOFINTHER",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Obtenir les licences et accès nécessaires pour l\u0027équipe d\u0027implémentation",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-04"
+                  },
+                  {
+                      "closedAt":  "2026-12-04",
+                      "id":  "8",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-16",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Passage sur les spécifications",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Traitement des points ouverts lors des ateliers",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-01"
+                  },
+                  {
+                      "closedAt":  "2026-10-22",
+                      "id":  "9",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-16",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "L\u0027atelier AS400 a été identifié comme ayant un impact potentiel sur les SFD",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Vérifier avec Corentin que les ateliers techniques ne risquent pas d\u0027influer sur les SFD",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-23"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "10",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-16",
+                      "owner":  "Nicolas",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Les points ouverts non validés au 28/10 seront considérés comme validés pour la rédaction des spécifications",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "11",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-16",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Pour ne pas impacter le planning, on répartit différemment les charges en déchargeant Tiphaine de la préparation des ateliers techniques pour consacrer plus de temps à la rédaction des SFD.",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Planning",
+                      "measure":  "Décalage d\u0027une semaine du démarrage de la rédaction des SFD, sans impact sur le planning et le budget",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "12",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-16",
+                      "owner":  "Frédéric",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Frédéric gère le dépôt des enregistrement et transcript d\u0027atelier dans le Sharepoint du projet car pas de possibilité de donner les droits à Tiphaine",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-10-23",
+                      "id":  "13",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-22",
+                      "owner":  "Corentin",
+                      "comments":  [
+                                       {
+                                           "text":  "Mail envoyé par Corentin le 23/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Compléter la liste des licences attendues pour l\u0027équipe.",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-23"
+                  },
+                  {
+                      "closedAt":  "2026-11-13",
+                      "id":  "14",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-22",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Demande d\u0027avoir un planning actualisé de la phase de recette",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Arbitrer les demandes d\u0027ajustement du PAQ demandés par Ludivine",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-13"
+                  },
+                  {
+                      "closedAt":  "2026-10-30",
+                      "id":  "15",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-22",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Ateliers planifiés et réalisés",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Replanifier les ateliers technique à la suite de la réunion du 22/10",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-28"
+                  },
+                  {
+                      "closedAt":  "2026-10-23",
+                      "id":  "16",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-23",
+                      "owner":  "Corentin",
+                      "comments":  [
+                                       {
+                                           "text":  "Agenda partagé par mail le 23/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Partager l\u0027agenda de Corentin à Frédéric pour permettre la planification des ateliers techniques",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-23"
+                  },
+                  {
+                      "closedAt":  "2026-10-30",
+                      "id":  "17",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-27",
+                      "owner":  "Nicolas",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Obtenir les accès permettant à Frédéric de créer plus que des EPICS",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-30"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "18",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-26",
+                      "owner":  "Ludivine",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Remplacement de Tiphaine par Noémie jusqu\u0027au 09/11",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-11-17",
+                      "id":  "19",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-05",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Non nécessaire",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Planifier l\u0027atelier Exchange",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-17"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "20",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-05",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Deadline au 11/12, pour ne pas mettre en péril les travaux d\u0027implémentation",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Jalon",
+                      "measure":  "Valider les SFD",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-11"
+                  },
+                  {
+                      "closedAt":  "2026-11-13",
+                      "id":  "21",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-05",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Bien séparer les sujets hors et dans le périmètre",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Budget",
+                      "measure":  "Transmettre une nouvelle estimation du budget du projet",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-13"
+                  },
+                  {
+                      "closedAt":  "2026-11-13",
+                      "id":  "22",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-06",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Préparer le planning pour le COPROJ afin de le valider avant le COPIL",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Planning",
+                      "measure":  "Fournir un planning détaillé de la phase de recette pour le COPIL",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-13"
+                  },
+                  {
+                      "closedAt":  "2026-11-13",
+                      "id":  "23",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-06",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Atelier planifié",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Planifier un atelier métier complémentaire pour définir la liste des champs à récupérer depuis CVO",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-13"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "24",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-13",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Prévoir un point de suivi de recette",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Validation",
+                      "measure":  "Définir le mode de pilotage des tickets de recette",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-31"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "25",
+                      "type":  "Décision",
+                      "createdAt":  "2026-11-13",
+                      "owner":  "Ludivine",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Noémie remplacera Tiphaine sur l\u0027ensemble de la phase de conception suite à la prolongation de l\u0027absence de Tiphaine",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-12-04",
+                      "id":  "26",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-13",
+                      "owner":  "Ludivine",
+                      "comments":  [
+                                       {
+                                           "text":  "Remplacement par Tristan JOSSET",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Prévoir le remplacement de Tiphaine sur la phase de Validation",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-31"
+                  },
+                  {
+                      "closedAt":  "2026-11-20",
+                      "id":  "27",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-13",
+                      "owner":  "Ludivine",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Budget",
+                      "measure":  "Ajouter au COPIL les points abandonnés car non faisable et qui étaient au périmètre.",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-12-10",
+                      "id":  "28",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-13",
+                      "owner":  "Noémie",
+                      "comments":  [
+                                       {
+                                           "text":  "Annulé",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Budget",
+                      "measure":  "Chiffrer la mise en place des documents hors connexion",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-31"
+                  },
+                  {
+                      "closedAt":  "2026-12-04",
+                      "id":  "29",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-19",
+                      "owner":  "Ludivine",
+                      "comments":  [
+                                       {
+                                           "text":  "Dernière mise à jour prévue aujourd\u0027hui",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Périmètre",
+                      "measure":  "Fournir un rationnel détaillé du positionnement hors périmètre des points présentés en COPIL",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-04"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "30",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-27",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "A discuter avec Corentin",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Conception",
+                      "measure":  "Voir comment valider les rôles de sécurité avec le métier",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-15"
+                  },
+                  {
+                      "closedAt":  "2026-12-04",
+                      "id":  "31",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-27",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "En profiter pour capitaliser sur les futurs projets",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Accès",
+                      "measure":  "Transmettre un tableau des accès nécessaires pour la suite du projet avec des dates d\u0027échéance",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-04"
+                  },
+                  {
+                      "closedAt":  "2026-12-09",
+                      "id":  "32",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-27",
+                      "owner":  "Ludivine",
+                      "comments":  [
+                                       {
+                                           "text":  "Arbitrage transmis",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Périmètre",
+                      "measure":  "Arbitrer le positionnement dans le périmètre des fonctionnalités identifiées comme hors périmètre",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-11"
+                  },
+                  {
+                      "closedAt":  "2026-12-04",
+                      "id":  "33",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-04",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Problème résolu",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Accès",
+                      "measure":  "Résoudre le problème de MFA",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-04"
+                  },
+                  {
+                      "closedAt":  "2026-12-08",
+                      "id":  "34",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-04",
+                      "owner":  "Frédéric",
+                      "comments":  [
+                                       {
+                                           "text":  "Données transmises",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Interface",
+                      "measure":  "Transmettre les informations de connexion à l\u0027API DEV AS 400",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-07"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "35",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-10",
+                      "owner":  "Frédéric",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Test",
+                      "measure":  "Transmettre des données de test pour mettre dans les tables de dev pour des démos",
+                      "status":  "À faire",
+                      "dueDate":  "2026-12-11"
+                  },
+                  {
+                      "closedAt":  "2026-12-11",
+                      "id":  "36",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-10",
+                      "owner":  "Nicolas",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Interface",
+                      "measure":  "Planifier un point de revue des sujets ouverts infra avec Frédéric, Corentin et Mickaël.",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-11"
+                  },
+                  {
+                      "closedAt":  "2026-12-11",
+                      "id":  "37",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-11",
+                      "owner":  "Nicolas",
+                      "comments":  [
+                                       {
+                                           "text":  "Planifié le 18/12",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "COPIL",
+                      "measure":  "Planifier un point de préparation du COPIL avant les congés",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-11"
+                  }
+              ]
+}

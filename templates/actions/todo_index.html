@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{% if project_filter %}ToDo · {{ project_filter.name }}{% else %}ToDo transverse{% endif %} · Pilotage{% endblock %}
+{% block content %}
+<section class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <div><h1 class="text-3xl font-semibold tracking-tight text-slate-800">{% if project_filter %}ToDo du projet{% else %}ToDo transverse{% endif %}</h1><p class="mt-2 text-sm text-slate-500">Tâches générales et tâches associées à un projet.</p></div>
+  <form method="get" class="flex items-center gap-2">{% if project_filter %}<input type="hidden" name="project" value="{{ project_filter.pk }}">{% endif %}<label for="todo-status-filter" class="text-sm text-slate-500">Afficher</label><select id="todo-status-filter" name="status" class="field min-w-40" onchange="this.form.requestSubmit()"><option value="open" {% if status_filter == 'open' %}selected{% endif %}>À faire</option><option value="all" {% if status_filter == 'all' %}selected{% endif %}>Toutes les tâches</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form>
+</section>
+
+<section class="mb-5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-soft sm:p-5">
+  <h2 class="mb-3 text-sm font-semibold text-slate-700">Ajouter une tâche</h2>
+  <form id="todo-create-form" method="post" hx-post="{% url 'todo_create' %}" hx-target="#todo-rows" hx-swap="afterbegin" class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_minmax(170px,1.3fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto]">
+    {% csrf_token %}
+    {% if project_filter %}<input type="hidden" name="project_filter" value="{{ project_filter.pk }}">{% endif %}
+    <div>{{ todo_form.title }}</div><div>{{ todo_form.project }}</div><div>{{ todo_form.status }}</div><div>{{ todo_form.planned_date }}</div>
+    <button type="submit" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600">Ajouter</button>
+    <div class="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-5">
+      <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-600">{{ todo_form.is_recurring }} Rendre périodique</label>
+      <div data-recurring-fields class="hidden flex flex-wrap items-center gap-2">
+        <label for="{{ todo_form.recurrence_frequency.id_for_label }}" class="sr-only">Fréquence</label>{{ todo_form.recurrence_frequency }}
+        <div data-custom-interval-field class="hidden flex items-center gap-2"><label for="{{ todo_form.custom_interval_days.id_for_label }}" class="text-sm text-slate-500">Tous les</label>{{ todo_form.custom_interval_days }}<span class="text-sm text-slate-500">jours</span></div>
+      </div>
+    </div>
+    <div id="todo-form-feedback" class="text-sm text-rose-600 md:col-span-2 xl:col-span-5"></div>
+  </form>
+</section>
+
+<section class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
+  <div class="overflow-x-auto"><table class="w-full min-w-[760px] text-left">
+    <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-[.1em] text-slate-400"><tr><th class="px-5 py-3">Tâche</th><th class="px-5 py-3">Projet</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Date prévue</th><th class="px-5 py-3 text-right">Actions</th></tr></thead>
+    <tbody id="todo-rows" class="divide-y divide-slate-100">
+      {% for task in tasks %}{% include "actions/partials/todo_row.html" with task=task %}{% empty %}<tr id="todo-empty-row"><td colspan="5" class="px-5 py-12 text-center"><p class="font-medium text-slate-700">Aucune tâche dans cette vue</p><p class="mt-1 text-sm text-slate-500">Ajoutez une tâche avec le formulaire ci-dessus.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<dialog id="todo-comments-modal" class="m-auto max-h-[85vh] w-[min(42rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/40">
+  <div id="todo-comments-content"></div>
+</dialog>
+<script>
+  document.body.addEventListener('todoCreated', () => {
+    document.getElementById('todo-empty-row')?.remove();
+    const form = document.getElementById('todo-create-form');
+    if (!form) return;
+    form.reset();
+    const date = form.querySelector('[name="planned_date"]');
+    if (date) date.value = '{{ today|date:"Y-m-d" }}';
+    const project = form.querySelector('[name="project"]');
+    if (project) project.value = '{{ project_filter.pk|default:"" }}';
+    document.getElementById('todo-form-feedback').innerHTML = '';
+    syncRecurrenceFields(form);
+  });
+  function syncRecurrenceFields(form) {
+    const recurring = form.querySelector('[data-recurring-toggle]');
+    const fields = form.querySelector('[data-recurring-fields]');
+    const frequency = form.querySelector('[data-recurrence-frequency]');
+    const custom = form.querySelector('[data-custom-interval-field]');
+    if (fields) fields.classList.toggle('hidden', !recurring?.checked);
+    if (custom) custom.classList.toggle('hidden', frequency?.value !== 'custom');
+  }
+  document.querySelectorAll('#todo-create-form').forEach(syncRecurrenceFields);
+  document.body.addEventListener('change', (event) => {
+    if (event.target.matches('[data-recurring-toggle], [data-recurrence-frequency]')) {
+      syncRecurrenceFields(event.target.closest('form'));
+    }
+  });
+  document.body.addEventListener('htmx:afterSwap', (event) => {
+    const form = event.target.querySelector?.('[data-recurring-toggle]')?.closest('form');
+    if (form) syncRecurrenceFields(form);
+    if (event.target.id === 'todo-comments-content') {
+      const dialog = document.getElementById('todo-comments-modal');
+      if (dialog && !dialog.open) dialog.showModal();
+    }
+  });
+  document.body.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-todo-comments]')) {
+      document.getElementById('todo-comments-modal')?.close();
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "title": "SHE eQuest V2 Lot 1",
+  "items": [
+    {
+      "id": "A001",
+      "theme": "Périmètre",
+      "measure": "SHE doit transmettre une expression de besoin pour la gestion des parties tierces dans les demandes avant le démarrage des ateliers de Conception Générale.",
+      "type": "Action",
+      "owner": "Antoine C.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-11-10",
+      "status": "Terminé",
+      "closedAt": "2026-11-05",
+      "comments": [
+        {
+          "date": null,
+          "text": "Expression de besoin transmise"
+        }
+      ]
+    },
+    {
+      "id": "A002",
+      "theme": "Planning",
+      "measure": "Etudier la possibilité de paralléliser la conception détaillée de l'intégration et du CRM",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-11-16",
+      "status": "Terminé",
+      "closedAt": "2026-11-16",
+      "comments": [
+        {
+          "date": null,
+          "text": "Point de revue de planning le 16/11 avec Christophe pour l'intégration."
+        }
+      ]
+    },
+    {
+      "id": "A003",
+      "theme": "Organisation",
+      "measure": "Définir avec Mulesoft la liste des informations dont ils ont besoin pour réaliser un chiffrage",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-11-10",
+      "status": "Terminé",
+      "closedAt": "2026-11-09",
+      "comments": [
+        {
+          "date": null,
+          "text": "Rendez-vous planifié le 09/11"
+        }
+      ]
+    },
+    {
+      "id": "A004",
+      "theme": "Organisation",
+      "measure": "Transmettre la liste des créneaux possibles à SHE pour la planification des ateliers de conception détaillée",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-11-04",
+      "status": "Terminé",
+      "closedAt": "2026-11-06",
+      "comments": []
+    },
+    {
+      "id": "A005",
+      "theme": "Conception",
+      "measure": "Prévoir une démo de l'outil existant pour les ateliers de conception générale",
+      "type": "Action",
+      "owner": "Antoine C.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-11-09",
+      "status": "Terminé",
+      "closedAt": "2026-11-09",
+      "comments": [
+        {
+          "date": null,
+          "text": "A valider lors du COMOP"
+        }
+      ]
+    },
+    {
+      "id": "A006",
+      "theme": "Organisation",
+      "measure": "Donner les accès à JIRA à Michaël, Antoine, Benjamin, Jérôme et Thomas",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-03",
+      "dueDate": "2026-12-31",
+      "status": "Terminé",
+      "closedAt": "2026-12-07",
+      "comments": [
+        {
+          "date": null,
+          "text": "En attente de la validation de tous (Antoine et Michaël ont validé)"
+        }
+      ]
+    },
+    {
+      "id": "A007",
+      "theme": "Organisation",
+      "measure": "Transmettre les créneaux retenus pour les ateliers de conception détaillée pour bloquer les agendas",
+      "type": "Action",
+      "owner": "Antoine C.",
+      "createdAt": "2026-11-06",
+      "dueDate": "2026-11-10",
+      "status": "Terminé",
+      "closedAt": "2026-11-10",
+      "comments": [
+        {
+          "date": null,
+          "text": "Transfer de l'action vers Thomas Gosset"
+        }
+      ]
+    },
+    {
+      "id": "A008",
+      "theme": "Organisation",
+      "measure": "Communiquer la liste des développeurs de l'équipe d'implémentation pour réaliser les réservations de PC",
+      "type": "Action",
+      "owner": "Ludivine T.",
+      "createdAt": "2026-11-06",
+      "dueDate": "2026-12-31",
+      "status": "À faire",
+      "closedAt": null,
+      "comments": [
+        {
+          "date": null,
+          "text": "Dès réception de la liste des dev, communiquer à Christophe et Jérôme pour les PC"
+        }
+      ]
+    },
+    {
+      "id": "A009",
+      "theme": "Planning",
+      "measure": "Planifier les Specification Review et Design Review Yearly Forecast",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-10",
+      "dueDate": "2026-11-13",
+      "status": "Terminé",
+      "closedAt": "2026-11-23",
+      "comments": [
+        {
+          "date": null,
+          "text": "Planifiés les 23 et 30/11"
+        }
+      ]
+    },
+    {
+      "id": "A010",
+      "theme": "Périmètre",
+      "measure": "Revoir le planning d'implémentation eQuest V1 et API Offer en intégrant les évolutions demandées",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-16",
+      "dueDate": "2026-11-18",
+      "status": "Terminé",
+      "closedAt": "2026-11-18",
+      "comments": [
+        {
+          "date": null,
+          "text": "Traitement en best effort en fonction des dispos permises par les projets eQuest V2 et Yearly Forecast"
+        }
+      ]
+    },
+    {
+      "id": "A011",
+      "theme": "Recette",
+      "measure": "Confirmer la durée des UAT API Offer",
+      "type": "Action",
+      "owner": "Marie N.",
+      "createdAt": "2026-11-16",
+      "dueDate": "2026-11-23",
+      "status": "Terminé",
+      "closedAt": "2026-11-23",
+      "comments": [
+        {
+          "date": null,
+          "text": "2 semaines"
+        }
+      ]
+    },
+    {
+      "id": "D001",
+      "theme": "Planning",
+      "measure": "On priorise la correction des incidents de prod sur les reports et le traitement des évolutions pour eQuest V1",
+      "type": "Décision",
+      "owner": "Antoine C.",
+      "createdAt": "2026-11-23",
+      "dueDate": null,
+      "status": "",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "id": "A012",
+      "theme": "Périmètre",
+      "measure": "Demander à Mulesoft un chiffrage grosse maille pour être en mesure de débloquer un budget avant le 15/12",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-23",
+      "dueDate": "2026-12-04",
+      "status": "Terminé",
+      "closedAt": "2026-12-07",
+      "comments": [
+        {
+          "date": null,
+          "text": "Chiffrage transmis"
+        }
+      ]
+    },
+    {
+      "id": "A013",
+      "theme": "Organisation",
+      "measure": "Valider avec Marie la disponibilité des équipes métiers pour la période de recette",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-23",
+      "dueDate": "2026-11-30",
+      "status": "Terminé",
+      "closedAt": "2026-12-01",
+      "comments": [
+        {
+          "date": null,
+          "text": "Equipe dispo"
+        }
+      ]
+    },
+    {
+      "id": "A014",
+      "theme": "Budget",
+      "measure": "Transmettre des détails sur le surcoût engendré par l'atelier supplémentaire sur Yearly Forecast",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-11-23",
+      "dueDate": "2026-11-30",
+      "status": "Terminé",
+      "closedAt": "2026-12-01",
+      "comments": [
+        {
+          "date": null,
+          "text": "Surcoût communiqué à date"
+        }
+      ]
+    },
+    {
+      "id": "A015",
+      "theme": "Planning",
+      "measure": "Planifier la démonstration Yearly Forecast",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-01",
+      "dueDate": "2026-12-04",
+      "status": "Terminé",
+      "closedAt": "2026-12-02",
+      "comments": [
+        {
+          "date": null,
+          "text": "Créneau envoyé pour le 17/12 (Marie est en formation du 14 au 16/12)"
+        }
+      ]
+    },
+    {
+      "id": "A016",
+      "theme": "Incident",
+      "measure": "Valider la correction des incidents de production",
+      "type": "Action",
+      "owner": "Benjamin S.",
+      "createdAt": "2026-12-01",
+      "dueDate": "2026-12-11",
+      "status": "Terminé",
+      "closedAt": "2026-12-08",
+      "comments": [
+        {
+          "date": null,
+          "text": "Incidents de production corrigés"
+        }
+      ]
+    },
+    {
+      "id": "A017",
+      "theme": "Organisation",
+      "measure": "Transmettre un planning de rédaction des SFD / SFG",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-01",
+      "dueDate": "2026-12-08",
+      "status": "Terminé",
+      "closedAt": "2026-12-08",
+      "comments": [
+        {
+          "date": null,
+          "text": "Transmis en COMOP"
+        }
+      ]
+    },
+    {
+      "id": "A018",
+      "theme": "Planning",
+      "measure": "Antoine indique que les évolutions sont prioritaires par rapport à Yearly Forecast et qu'on peut impacter le planning de ce dernier pour livrer plus vite les évolutions si nécessaire",
+      "type": "Information",
+      "owner": "",
+      "createdAt": null,
+      "dueDate": null,
+      "status": "",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "id": "A019",
+      "theme": "Report",
+      "measure": "Finaliser les reports du dernier sprint DIGIT sur l'environnement de DEV",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-01",
+      "dueDate": "2026-12-04",
+      "status": "Terminé",
+      "closedAt": "2026-12-07",
+      "comments": [
+        {
+          "date": null,
+          "text": "Les reports sont en cours de réalisation sur DEV."
+        }
+      ]
+    },
+    {
+      "id": "A020",
+      "theme": "Planning",
+      "measure": "Obtenir un planning de Mulesoft",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-08",
+      "dueDate": "2026-12-17",
+      "status": "En cours",
+      "closedAt": null,
+      "comments": [
+        {
+          "date": null,
+          "text": "Mulesoft a transmis des questions, il faut maintenant les compléter."
+        }
+      ]
+    },
+    {
+      "id": "A021",
+      "theme": "Planning",
+      "measure": "Transmettre le planning actualisé de Yearly Forecast pour planifier la recette métier",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-08",
+      "dueDate": "2026-12-15",
+      "status": "Terminé",
+      "closedAt": "2026-12-15",
+      "comments": [
+        {
+          "date": null,
+          "text": "Transmis en COMOP"
+        }
+      ]
+    },
+    {
+      "id": "A022",
+      "theme": "Périmètre",
+      "measure": "Valider les SFG",
+      "type": "Action",
+      "owner": "Antoine C.",
+      "createdAt": "2026-12-15",
+      "dueDate": "2026-12-18",
+      "status": "En cours",
+      "closedAt": null,
+      "comments": [
+        {
+          "date": null,
+          "text": "Document transmis par Marion le 14/12"
+        }
+      ]
+    },
+    {
+      "id": "A023",
+      "theme": "Périmètre",
+      "measure": "Valider la proposition commerciale pour Yearly Forecast",
+      "type": "Action",
+      "owner": "Antoine C.",
+      "createdAt": "2026-12-09",
+      "dueDate": "2026-12-16",
+      "status": "En cours",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "id": "A024",
+      "theme": "Organisation",
+      "measure": "Valider les accès de Mickaël Massoni (Dev Exp) sur SHE",
+      "type": "Action",
+      "owner": "Nicolas D.",
+      "createdAt": "2026-12-15",
+      "dueDate": "2027-01-31",
+      "status": "En cours",
+      "closedAt": null,
+      "comments": []
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+{% include "actions/partials/meeting_todo_action.html" with task=task %}
+<span id="meeting-todo-status-{{ task.pk }}" hx-swap-oob="outerHTML" class="pill pill-done">{{ task.get_status_display }}</span>

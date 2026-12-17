@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block main_width %}max-w-none{% endblock %}
+{% block title %}{{ title }}{% if selected_project %} · {{ selected_project.name }}{% endif %}{% endblock %}
+{% block content %}
+<section class="w-full">
+  <h1 class="mb-6 text-3xl font-semibold tracking-tight text-slate-800">{{ title }}</h1>
+  <form method="post" id="meeting-form" class="space-y-5 pb-24" data-notes-autosave-url="{% if meeting %}{% url 'autosave_meeting_notes' meeting.pk %}{% endif %}">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ form.non_field_errors }}</div>{% endif %}
+    <div id="meeting-layout" class="meeting-layout items-start">
+      <div class="meeting-left-column space-y-5">
+      <section class="rounded-xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-7"><h2 class="mb-5 font-semibold text-slate-800">Informations du meeting</h2><div class="grid gap-5 sm:grid-cols-2"><div class="sm:col-span-2"><label for="{{ form.name.id_for_label }}" class="field-label">{{ form.name.label }}</label>{{ form.name }}{% for error in form.name.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div><div><label for="{{ form.meeting_date.id_for_label }}" class="field-label">{{ form.meeting_date.label }}</label>{{ form.meeting_date }}{% for error in form.meeting_date.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div><div><label for="{{ form.meeting_time.id_for_label }}" class="field-label">{{ form.meeting_time.label }} <span class="font-normal text-slate-400">(facultatif)</span></label>{{ form.meeting_time }}{% for error in form.meeting_time.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div></div></section>
+      <section class="rounded-xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-6">
+        <div class="mb-4 flex items-center justify-between gap-3"><div><h2 class="font-semibold text-slate-800">Éléments associés</h2><p class="mt-1 text-xs text-slate-500">{% if is_global_meetings %}ToDo et actions RIDA de tous les projets{% else %}ToDo et actions RIDA de ce projet{% endif %}</p></div><button id="toggle-available-items" type="button" aria-expanded="false" class="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent">＋ Associer</button></div>
+        <div class="space-y-5">
+          <div><h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">ToDo</h3><div id="meeting-associated-todo" class="space-y-1">{% for task in associated_todo_tasks %}<div data-meeting-choice-row class="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input id="meeting-todo-associated-{{ task.pk }}" type="checkbox" data-meeting-choice="todo" name="{{ form.todo_tasks.html_name }}" value="{{ task.pk }}" checked class="h-4 w-4 shrink-0 rounded border-slate-300 text-accent focus:ring-accent"><label for="meeting-todo-associated-{{ task.pk }}" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1"><span class="min-w-0 flex-1 truncate text-sm text-slate-700" title="{{ task.title }}">{{ task.title }}</span>{% if is_global_meetings %}<span class="shrink-0 max-w-32 truncate text-[10px] text-slate-400" title="{{ task.project.name|default:'Transverse' }}">{{ task.project.name|default:"Transverse" }}</span>{% endif %}<time class="shrink-0 text-[11px] text-slate-400">{{ task.planned_date|date:"d/m/Y" }}</time></label>{% if task.status == 'done' %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-done">{{ task.get_status_display }}</span>{% elif task.status == 'doing' %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-doing">{{ task.get_status_display }}</span>{% else %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-todo">{{ task.get_status_display }}</span>{% endif %}{% include "actions/partials/todo_comment_button.html" with task=task %}{% include "actions/partials/meeting_todo_action.html" with task=task %}</div>{% empty %}<p data-choice-empty="todo-associated" class="px-2 py-2 text-sm text-slate-400">Aucune ToDo associée.</p>{% endfor %}</div></div>
+          <div><h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Actions RIDA</h3><div id="meeting-associated-rida" class="space-y-1">{% for item in associated_rida_items %}<div data-meeting-choice-row class="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input id="meeting-rida-associated-{{ item.pk }}" type="checkbox" data-meeting-choice="rida" name="{{ form.rida_items.html_name }}" value="{{ item.pk }}" checked class="h-4 w-4 shrink-0 rounded border-slate-300 text-accent focus:ring-accent"><label for="meeting-rida-associated-{{ item.pk }}" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1"><span class="min-w-0 flex-1 truncate text-sm text-slate-700" title="{{ item.measure }}">{{ item.measure }}</span>{% if is_global_meetings %}<span class="shrink-0 max-w-32 truncate text-[10px] text-slate-400" title="{{ item.project.name }}">{{ item.project.name }}</span>{% endif %}<time class="shrink-0 text-[11px] text-slate-400">{{ item.due_date|date:"d/m/Y"|default:"—" }}</time></label>{% include "actions/partials/meeting_rida_comment_button.html" with item=item %}</div>{% empty %}<p data-choice-empty="rida-associated" class="px-2 py-2 text-sm text-slate-400">Aucune action RIDA associée.</p>{% endfor %}</div></div>
+        </div>
+        <div id="meeting-available-items" class="mt-5 hidden space-y-5 border-t border-slate-100 pt-4">
+          <div><h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">ToDo disponibles</h3><div id="meeting-available-todo" class="max-h-52 space-y-1 overflow-y-auto">{% for task in available_todo_tasks %}<div data-meeting-choice-row class="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input id="meeting-todo-available-{{ task.pk }}" type="checkbox" data-meeting-choice="todo" name="{{ form.todo_tasks.html_name }}" value="{{ task.pk }}" class="h-4 w-4 shrink-0 rounded border-slate-300 text-accent focus:ring-accent"><label for="meeting-todo-available-{{ task.pk }}" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1"><span class="min-w-0 flex-1 truncate text-sm text-slate-700" title="{{ task.title }}">{{ task.title }}</span>{% if is_global_meetings %}<span class="shrink-0 max-w-32 truncate text-[10px] text-slate-400" title="{{ task.project.name|default:'Transverse' }}">{{ task.project.name|default:"Transverse" }}</span>{% endif %}<time class="shrink-0 text-[11px] text-slate-400">{{ task.planned_date|date:"d/m/Y" }}</time></label>{% if task.status == 'done' %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-done">{{ task.get_status_display }}</span>{% elif task.status == 'doing' %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-doing">{{ task.get_status_display }}</span>{% else %}<span id="meeting-todo-status-{{ task.pk }}" class="pill pill-todo">{{ task.get_status_display }}</span>{% endif %}{% include "actions/partials/todo_comment_button.html" with task=task %}{% include "actions/partials/meeting_todo_action.html" with task=task %}</div>{% empty %}<p data-choice-empty="todo-available" class="px-2 py-2 text-sm text-slate-400">Aucune autre ToDo disponible.</p>{% endfor %}</div></div>
+          <div><h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Actions RIDA disponibles</h3><div id="meeting-available-rida" class="max-h-52 space-y-1 overflow-y-auto">{% for item in available_rida_items %}<div data-meeting-choice-row class="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input id="meeting-rida-available-{{ item.pk }}" type="checkbox" data-meeting-choice="rida" name="{{ form.rida_items.html_name }}" value="{{ item.pk }}" class="h-4 w-4 shrink-0 rounded border-slate-300 text-accent focus:ring-accent"><label for="meeting-rida-available-{{ item.pk }}" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1"><span class="min-w-0 flex-1 truncate text-sm text-slate-700" title="{{ item.measure }}">{{ item.measure }}</span>{% if is_global_meetings %}<span class="shrink-0 max-w-32 truncate text-[10px] text-slate-400" title="{{ item.project.name }}">{{ item.project.name }}</span>{% endif %}<time class="shrink-0 text-[11px] text-slate-400">{{ item.due_date|date:"d/m/Y"|default:"—" }}</time></label>{% include "actions/partials/meeting_rida_comment_button.html" with item=item %}</div>{% empty %}<p data-choice-empty="rida-available" class="px-2 py-2 text-sm text-slate-400">Aucune autre action RIDA disponible.</p>{% endfor %}</div></div>
+        </div>
+        {% for error in form.todo_tasks.errors %}<p class="mt-2 text-xs text-rose-600">{{ error }}</p>{% endfor %}{% for error in form.rida_items.errors %}<p class="mt-2 text-xs text-rose-600">{{ error }}</p>{% endfor %}
+      </section>
+      </div>
+      <div id="meeting-resizer" class="meeting-resizer" role="separator" aria-label="Redimensionner les colonnes" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="55" tabindex="0"><span></span></div>
+      <section class="meeting-notes-column rounded-xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-6"><div class="mb-4"><h2 class="font-semibold text-slate-800">Notes</h2><p class="mt-1 text-sm text-slate-500">Ajoutez le compte rendu et les informations utiles.</p></div><label for="{{ form.notes.id_for_label }}" class="sr-only">Notes</label>{{ form.notes }}{% for error in form.notes.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</section>
+    </div>
+    <div class="meeting-form-actions fixed bottom-4 right-4 z-40 flex justify-end gap-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur sm:bottom-6 sm:right-6">{% if meeting %}<button type="submit" form="meeting-form" formmethod="post" formaction="{% url 'delete_meeting' meeting.pk %}" formnovalidate onclick="return confirm('Supprimer ce meeting ?')" aria-label="Supprimer ce meeting" title="Supprimer ce meeting" class="grid h-10 w-10 place-items-center rounded-lg text-rose-600 hover:bg-rose-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673A2.25 2.25 0 0 1 15.916 21H8.084a2.25 2.25 0 0 1-2.244-1.327L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0C8.16 2.313 7.25 3.297 7.25 4.477v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg></button>{% endif %}<a href="{{ back_url }}" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Annuler</a><button type="submit" form="meeting-form" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600">Enregistrer</button></div>
+  </form>
+</section>
+<style>
+  .meeting-layout { display: grid; grid-template-columns: minmax(0, 55fr) 12px minmax(0, 45fr); column-gap: 12px; }
+  .meeting-resizer { align-self: stretch; min-height: 12rem; display: flex; justify-content: center; cursor: col-resize; touch-action: none; user-select: none; }
+  .meeting-resizer span { width: 4px; border-radius: 999px; background: #e2e8f0; transition: background .15s; }
+  .meeting-resizer:hover span, .meeting-resizer:focus span, .meeting-resizer[aria-valuenow]:active span { background: #818cf8; }
+  @media (max-width: 1023px) { .meeting-layout { grid-template-columns: minmax(0, 1fr); row-gap: 1.25rem; } .meeting-resizer { display: none; } }
+</style>
+<dialog id="todo-comments-modal" class="m-auto max-h-[85vh] w-[min(42rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/40">
+  <div id="todo-comments-content"></div>
+</dialog>
+<dialog id="meeting-rida-comments-modal" class="m-auto max-h-[85vh] w-[min(42rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/40">
+  <div id="meeting-rida-comments-content"></div>
+</dialog>
+<script>
+(() => {
+  const form = document.getElementById('meeting-form');
+  if (!form) return;
+  const layout = document.getElementById('meeting-layout');
+  const resizer = document.getElementById('meeting-resizer');
+  if (layout && resizer) {
+    let leftShare = 55;
+    const setShare = (value) => {
+      leftShare = Math.max(30, Math.min(70, value));
+      layout.style.gridTemplateColumns = `minmax(0, ${leftShare}fr) 12px minmax(0, ${100 - leftShare}fr)`;
+      resizer.setAttribute('aria-valuenow', String(Math.round(leftShare)));
+    };
+    resizer.addEventListener('pointerdown', (event) => {
+      if (window.matchMedia('(max-width: 1023px)').matches) return;
+      resizer.setPointerCapture(event.pointerId);
+      const move = (pointerEvent) => {
+        const bounds = layout.getBoundingClientRect();
+        setShare(((pointerEvent.clientX - bounds.left) / bounds.width) * 100);
+      };
+      const stop = () => {
+        resizer.removeEventListener('pointermove', move);
+        resizer.removeEventListener('pointerup', stop);
+        resizer.removeEventListener('pointercancel', stop);
+      };
+      resizer.addEventListener('pointermove', move);
+      resizer.addEventListener('pointerup', stop);
+      resizer.addEventListener('pointercancel', stop);
+    });
+    resizer.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      setShare(leftShare + (event.key === 'ArrowRight' ? 3 : -3));
+    });
+  }
+  const toggleButton = document.getElementById('toggle-available-items');
+  const availablePanel = document.getElementById('meeting-available-items');
+  const setAvailableVisibility = (visible) => {
+    availablePanel.classList.toggle('hidden', !visible);
+    toggleButton.setAttribute('aria-expanded', String(visible));
+    toggleButton.textContent = visible ? '− Masquer' : '＋ Associer';
+  };
+  const updateEmptyStates = () => {
+    form.querySelectorAll('[data-choice-empty]').forEach((message) => {
+      const [type, group] = message.dataset.choiceEmpty.split('-');
+      const list = document.getElementById(`meeting-${group}-${type}`);
+      message.classList.toggle('hidden', Boolean(list?.querySelector('[data-meeting-choice-row]')));
+    });
+  };
+  toggleButton.addEventListener('click', () => setAvailableVisibility(availablePanel.classList.contains('hidden')));
+  document.body.addEventListener('htmx:afterSwap', (event) => {
+    const dialogId = event.target.id === 'todo-comments-content' ? 'todo-comments-modal' : event.target.id === 'meeting-rida-comments-content' ? 'meeting-rida-comments-modal' : null;
+    if (dialogId) {
+      const dialog = document.getElementById(dialogId);
+      if (dialog && !dialog.open) dialog.showModal();
+    }
+  });
+  document.body.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close-todo-comments]')) document.getElementById('todo-comments-modal')?.close();
+    if (event.target.closest('[data-close-rida-comments]')) document.getElementById('meeting-rida-comments-modal')?.close();
+  });
+  form.addEventListener('change', (event) => {
+    const checkbox = event.target.closest('[data-meeting-choice]');
+    if (!checkbox) return;
+    const type = checkbox.dataset.meetingChoice;
+    const group = checkbox.checked ? 'associated' : 'available';
+    document.getElementById(`meeting-${group}-${type}`).appendChild(checkbox.closest('[data-meeting-choice-row]'));
+    if (!checkbox.checked) setAvailableVisibility(true);
+    updateEmptyStates();
+  });
+  updateEmptyStates();
+  form.querySelectorAll('[data-rich-source]').forEach((source) => {
+    const container = document.createElement('div');
+    container.className = 'overflow-hidden rounded-lg border border-slate-200 focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2';
+    const editor = document.createElement('div');
+    editor.className = 'min-h-40 p-3 text-sm leading-6 text-slate-700 outline-none [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5';
+    editor.contentEditable = 'true';
+    editor.innerHTML = source.value;
+    [['bold','B','Gras'],['italic','I','Italique'],['underline','U','Souligné'],['insertUnorderedList','• Liste','Liste à puces'],['insertOrderedList','1. Liste','Liste numérotée']].forEach(([command,label,title]) => {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.title = title;
+      button.className = 'rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent';
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => { editor.focus(); document.execCommand(command, false, null); });
+      toolbar.append(button);
+    });
+    container.append(toolbar, editor); source.insertAdjacentElement('afterend', container); source.classList.add('hidden');
+    const status = document.createElement('p');
+    status.className = 'mt-2 text-xs text-slate-400';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const autosaveUrl = form.dataset.notesAutosaveUrl;
+    status.textContent = autosaveUrl ? 'Notes enregistrées.' : 'Les notes seront enregistrées avec le meeting.';
+    container.insertAdjacentElement('afterend', status);
+    let version = 0;
+    let savedVersion = 0;
+    let savePromise = null;
+    let debounceTimer = null;
+    let resubmitting = false;
+    const persistNotes = () => {
+      if (!autosaveUrl || savedVersion >= version) return Promise.resolve(true);
+      if (savePromise) return savePromise;
+      savePromise = (async () => {
+        while (savedVersion < version) {
+          const sendingVersion = version;
+          source.value = editor.innerHTML;
+          status.textContent = 'Enregistrement des notes…';
+          status.className = 'mt-2 text-xs text-slate-500';
+          const response = await fetch(autosaveUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+              'X-CSRFToken': form.querySelector('[name="csrfmiddlewaretoken"]')?.value || ''
+            },
+            body: new URLSearchParams({notes: editor.innerHTML})
+          });
+          if (!response.ok) throw new Error('Autosave failed');
+          savedVersion = sendingVersion;
+        }
+        status.textContent = 'Notes enregistrées.';
+        status.className = 'mt-2 text-xs text-emerald-700';
+        return true;
+      })().catch(() => {
+        status.textContent = 'Échec de l’enregistrement automatique. Modifiez à nouveau les notes pour réessayer.';
+        status.className = 'mt-2 text-xs text-rose-600';
+        return false;
+      }).finally(() => { savePromise = null; });
+      return savePromise;
+    };
+    if (autosaveUrl) {
+      editor.addEventListener('input', () => {
+        version += 1;
+        source.value = editor.innerHTML;
+        status.textContent = 'Modifications en attente…';
+        status.className = 'mt-2 text-xs text-slate-500';
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(persistNotes, 800);
+      });
+      editor.addEventListener('blur', () => {
+        clearTimeout(debounceTimer);
+        persistNotes();
+      });
+    }
+    form.addEventListener('submit', async (event) => {
+      source.value = editor.innerHTML;
+      if (resubmitting) { resubmitting = false; return; }
+      if (!autosaveUrl || event.submitter?.formAction?.includes('/supprimer/')) return;
+      if (savedVersion >= version && !savePromise) return;
+      event.preventDefault();
+      clearTimeout(debounceTimer);
+      while (savedVersion < version || savePromise) {
+        const saved = await persistNotes();
+        if (!saved) return;
+      }
+      source.value = editor.innerHTML;
+      resubmitting = true;
+      form.requestSubmit(event.submitter || undefined);
+    });
+  });
+})();
+</script>
+{% endblock %}

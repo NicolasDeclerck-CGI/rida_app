@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{% if is_global_meetings %}Meetings{% else %}Meetings · {{ selected_project.name }}{% endif %}{% endblock %}
+{% block content %}
+<section class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <div><h1 class="text-3xl font-semibold tracking-tight text-slate-800">Meetings{% if selected_project %} · {{ selected_project.name }}{% endif %}</h1><p class="mt-2 text-sm text-slate-500">Réunions, notes et éléments à suivre.</p></div>
+  {% if is_global_meetings %}<a href="{% url 'create_global_meeting' %}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-600"><span aria-hidden="true">＋</span> Nouveau meeting</a>{% else %}<a href="{% url 'create_meeting' selected_project.pk %}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-600"><span aria-hidden="true">＋</span> Nouveau meeting</a>{% endif %}
+</section>
+{% if is_global_meetings %}
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm"><a href="?view=agenda&week={{ current_week }}" class="rounded-md px-3 py-2 text-sm {% if meeting_view == 'agenda' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-slate-50{% endif %}">Agenda</a><a href="?view=list" class="rounded-md px-3 py-2 text-sm {% if meeting_view == 'list' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-slate-50{% endif %}">Liste</a></div>
+    {% if meeting_view == 'agenda' %}<div class="flex items-center gap-3"><a href="?view=agenda&week={{ previous_week }}" aria-label="Semaine précédente" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-accent hover:text-accent">‹</a><h2 class="min-w-52 text-center font-semibold capitalize text-slate-800">{{ week_label }}</h2><a href="?view=agenda&week={{ next_week }}" aria-label="Semaine suivante" class="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-accent hover:text-accent">›</a></div>{% endif %}
+  </div>
+  {% if meeting_view == 'agenda' %}
+  <section id="weekly-meeting-calendar" class="weekly-meeting-calendar overflow-x-auto rounded-xl border border-slate-200/80 bg-white shadow-soft">
+    <div class="grid min-w-[700px] grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-500">{% for day in week_days %}<div class="py-3">{{ day.date|date:"l" }}</div>{% endfor %}</div>
+    <div class="weekly-meeting-days grid min-w-[700px] flex-1 grid-cols-7">{% for day in week_days %}<div class="min-h-0 overflow-y-auto border-b border-r border-slate-100 p-2"><div class="sticky top-0 mb-2 text-right"><span class="inline-grid h-8 w-8 place-items-center rounded-full text-sm {% if day.date == today %}bg-accent font-semibold text-white{% else %}text-slate-600{% endif %}">{{ day.date|date:"j" }}</span></div><div class="space-y-1">{% for meeting in day.meetings %}<a href="{% url 'edit_meeting' meeting.pk %}" title="{{ meeting.name }} · {% if meeting.project %}{{ meeting.project.name }}{% else %}Sans projet{% endif %}" class="block rounded-md border-l-2 border-indigo-400 bg-indigo-50 px-2 py-1 text-[11px] leading-4 text-slate-700 hover:bg-indigo-100"><span class="block truncate font-medium">{% if meeting.meeting_time %}{{ meeting.meeting_time|time:"H:i" }} · {% endif %}{{ meeting.name }}</span><span class="block truncate text-[10px] text-slate-500">{{ meeting.project.name|default:"Sans projet" }}</span></a>{% empty %}<span class="text-xs text-slate-300">—</span>{% endfor %}</div></div>{% endfor %}</div>
+  </section>
+  {% else %}
+  {% for group in meeting_groups %}
+  <section class="mb-5 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
+    <h2 class="border-b border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-700 sm:px-6">{{ group.project.name|default:"Sans projet" }}</h2>
+    {% for meeting in group.meetings %}{% include "actions/partials/meeting_list_row.html" with meeting=meeting %}{% endfor %}
+  </section>
+  {% empty %}<section class="rounded-xl border border-slate-200/80 bg-white px-6 py-14 text-center shadow-soft"><p class="font-medium text-slate-700">Aucun meeting</p><p class="mt-1 text-sm text-slate-500">Créez un meeting pour consigner les notes et éléments à suivre.</p><a href="{% url 'create_global_meeting' %}" class="mt-4 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600">Créer un meeting</a></section>{% endfor %}
+  {% endif %}
+{% else %}
+<section class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
+  {% for meeting in meetings %}{% include "actions/partials/meeting_list_row.html" with meeting=meeting %}{% empty %}<div class="px-6 py-14 text-center"><p class="font-medium text-slate-700">Aucun meeting pour ce projet</p><p class="mt-1 text-sm text-slate-500">Créez un meeting pour consigner les notes et éléments à suivre.</p><a href="{% url 'create_meeting' selected_project.pk %}" class="mt-4 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600">Créer un meeting</a></div>{% endfor %}
+</section>
+{% endif %}
+{% if is_global_meetings and meeting_view == 'agenda' %}<style>
+  .weekly-meeting-calendar { display: flex; flex-direction: column; height: calc(100vh - 290px); min-height: 360px; }
+  @media (max-width: 1023px) { .weekly-meeting-calendar { height: calc(100svh - 370px); min-height: 300px; } }
+  @media (max-width: 639px) { .weekly-meeting-calendar { height: calc(100svh - 340px); min-height: 280px; } }
+</style>{% endif %}
+{% endblock %}

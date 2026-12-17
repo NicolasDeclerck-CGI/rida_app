@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}Risques · {{ selected_project.name }}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <div><h1 class="text-3xl font-semibold tracking-tight text-slate-800">Risques</h1><p class="mt-2 text-sm text-slate-500">Matrice des risques pour {{ selected_project.name }}.</p></div>
+  <div class="flex flex-wrap gap-2"><button id="matrix-png-export" type="button" class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:border-slate-300">Exporter la matrice en PNG</button><a href="{% url 'create_risk' selected_project.pk %}" class="inline-flex items-center justify-center rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-600">＋ Nouveau risque</a></div>
+</div>
+
+<section class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
+  <div class="border-b border-slate-100 px-5 py-4 sm:px-6"><h2 class="font-semibold text-slate-800">Matrice impact / probabilité</h2><p class="mt-1 text-xs text-slate-500">Chaque référence ouvre la fiche du risque correspondant.</p></div>
+  <div class="overflow-x-auto p-4 sm:p-6">
+    <table id="risk-matrix" data-project="{{ selected_project.name }}" class="w-full min-w-[760px] table-fixed border-separate border-spacing-1 text-center">
+      <thead><tr><th class="w-36 px-3 py-3 text-left text-xs font-semibold text-slate-500">Impact ↓<br><span class="font-normal">Probabilité →</span></th>{% for probability in probability_levels %}<th class="px-3 py-3 text-xs font-semibold text-slate-600">{{ probability }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in matrix_rows %}<tr><th class="rounded-lg bg-slate-50 px-3 py-4 text-left text-sm font-semibold text-slate-700">{{ row.impact }}</th>{% for cell in row.cells %}<td data-tone="{{ cell.tone }}" class="h-28 rounded-lg border border-{{ cell.tone }}-200 bg-{{ cell.tone }}-50 p-2 align-top"><div class="flex flex-wrap justify-center gap-1.5">{% for risk in cell.risks %}<a href="{% url 'edit_risk' risk.pk %}" data-reference="{{ risk.reference }}" data-trend="{{ risk.trend }}" title="{{ risk.title }} · {{ risk.trend }}" class="rounded-md border border-white/80 bg-white px-2 py-1 text-xs font-bold text-slate-800 shadow-sm hover:border-accent hover:text-accent"><span>{{ risk.reference }}</span><span class="ml-1 font-medium {% if risk.trend == 'Amélioration' %}text-emerald-600{% elif risk.trend == 'Dégradation' %}text-rose-600{% else %}text-slate-400{% endif %}">· {{ risk.trend }}</span></a>{% empty %}<span class="text-slate-300">—</span>{% endfor %}</div></td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+<section class="mt-6 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
+  <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><h2 class="font-semibold text-slate-800">Liste détaillée des risques</h2><p class="mt-1 text-xs text-slate-500">Informations et dernier commentaire pour chaque risque.</p></div><div class="flex shrink-0 gap-2"><button id="risk-list-png-export" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-slate-300">Exporter PNG</button><a href="{% url 'export_risks_excel' selected_project.pk %}" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-slate-300">Exporter Excel</a></div></div>
+  <div class="overflow-x-auto">
+    <table id="risk-table" class="w-full min-w-[1050px] text-left">
+      <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-[.08em] text-slate-400"><tr><th class="px-4 py-3">Réf.</th><th class="px-4 py-3">Risque</th><th class="px-4 py-3">Probabilité</th><th class="px-4 py-3">Impact</th><th class="px-4 py-3">Ouvert le</th><th class="px-4 py-3">Tendance</th><th class="px-4 py-3">Mis à jour le</th><th class="px-4 py-3">Dernier commentaire</th></tr></thead>
+      <tbody>{% for risk in risks %}<tr class="border-t border-slate-100 align-top hover:bg-slate-50/70"><td class="whitespace-nowrap px-4 py-3 text-xs font-semibold text-accent">{{ risk.reference }}</td><td class="min-w-[220px] px-4 py-3 text-sm font-medium text-slate-700">{{ risk.title }}</td><td class="whitespace-nowrap px-4 py-3 text-sm text-slate-600">{{ risk.probability }}</td><td class="whitespace-nowrap px-4 py-3 text-sm text-slate-600">{{ risk.impact }}</td><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ risk.opened_at|date:"d/m/Y" }}</td><td class="whitespace-nowrap px-4 py-3 text-sm {% if risk.trend == 'Amélioration' %}text-emerald-700{% elif risk.trend == 'Dégradation' %}text-rose-700{% else %}text-slate-600{% endif %}">{{ risk.trend }}</td><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ risk.updated_on|date:"d/m/Y"|default:"—" }}</td><td class="min-w-[240px] px-4 py-3 text-sm leading-5 text-slate-600">{% with last_comment=risk.comments.all|first %}{% if last_comment %}{{ last_comment.date|date:"d/m/Y" }} · {{ last_comment.text }}{% else %}—{% endif %}{% endwith %}</td></tr>{% empty %}<tr><td colspan="8" class="px-5 py-10 text-center text-sm text-slate-400">Aucun risque enregistré pour ce projet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+<script>
+(() => {
+  const matrixButton = document.getElementById('matrix-png-export');
+  const listButton = document.getElementById('risk-list-png-export');
+  const table = document.getElementById('risk-matrix');
+  const riskTable = document.getElementById('risk-table');
+  if (!matrixButton || !listButton || !table || !riskTable) return;
+
+  const colors = {
+    emerald: {background:'#ecfdf5', border:'#a7f3d0'},
+    amber: {background:'#fffbeb', border:'#fde68a'},
+    orange: {background:'#fff7ed', border:'#fed7aa'},
+    rose: {background:'#fff1f2', border:'#fecdd3'},
+  };
+  const trendColors = { 'Amélioration':'#16845b', 'Stable':'#68737d', 'Dégradation':'#d13d55' };
+  const impactRows = [...table.tBodies[0].rows].map((row) => ({
+    impact: row.querySelector('th').textContent.trim(),
+    cells: [...row.querySelectorAll('td')].map((cell) => ({
+      tone: cell.dataset.tone || 'emerald',
+      risks: [...cell.querySelectorAll('[data-reference]')].map((risk) => ({
+        reference: risk.dataset.reference,
+        trend: risk.dataset.trend,
+      })),
+    })),
+  }));
+  const probabilities = [...table.tHead.rows[0].cells].slice(1).map((cell) => cell.textContent.trim());
+  const detailRows = [...riskTable.tBodies[0].rows]
+    .filter((row) => row.cells.length === 8)
+    .map((row) => [...row.cells].map((cell) => cell.textContent.trim().replace(/\s+/g, ' ')));
+  const detailColumns = [
+    {label:'Réf.', width:80}, {label:'Risque', width:320}, {label:'Probabilité', width:120},
+    {label:'Impact', width:110}, {label:'Ouvert le', width:130}, {label:'Tendance', width:140},
+    {label:'Mis à jour le', width:130}, {label:'Dernier commentaire', width:320},
+  ];
+  const wrapText = (ctx, value, maxWidth) => {
+    const words = String(value || '—').split(/\s+/);
+    const lines = [];
+    let line = '';
+    words.forEach((word) => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (ctx.measureText(candidate).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else line = candidate;
+    });
+    if (line) lines.push(line);
+    return lines.length ? lines : ['—'];
+  };
+  const ctxForMeasure = document.createElement('canvas').getContext('2d');
+  if (!ctxForMeasure) return;
+  const labelWidth = 210, cellWidth = 285, titleHeight = 112, headerHeight = 62;
+  const rowHeights = impactRows.map((row) => Math.max(142, ...row.cells.map((cell) => 34 + cell.risks.length * 38)));
+  const matrixWidth = labelWidth + cellWidth * probabilities.length;
+  const width = Math.max(matrixWidth, detailColumns.reduce((sum, column) => sum + column.width, 0));
+  const matrixBottom = titleHeight + headerHeight + rowHeights.reduce((sum, value) => sum + value, 0);
+  const detailTitleHeight = 54, detailHeaderHeight = 46, detailLineHeight = 20;
+  const detailRowLayouts = detailRows.map((row) => {
+    ctxForMeasure.font = '14px Arial, sans-serif';
+    const lines = row.map((text, index) => wrapText(ctxForMeasure, text, detailColumns[index].width - 20));
+    return {lines, height:Math.max(52, Math.max(...lines.map((cellLines) => cellLines.length)) * detailLineHeight + 20)};
+  });
+  const detailsTop = matrixBottom + 34;
+  const height = detailsTop + detailTitleHeight + detailHeaderHeight + detailRowLayouts.reduce((sum, row) => sum + row.height, 0) + 2;
+
+  const exportPng = (part) => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = 2;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#252a31';
+    ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Matrice des risques', 24, 35);
+    ctx.font = '16px Arial, sans-serif';
+    ctx.fillStyle = '#68737d';
+    ctx.fillText(table.dataset.project || '', 24, 73);
+
+    ctx.fillStyle = '#f2f4f7';
+    ctx.fillRect(0, titleHeight, width, headerHeight);
+    ctx.fillStyle = '#59636d';
+    ctx.font = 'bold 14px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Impact ↓', 20, titleHeight + 23);
+    ctx.fillText('Probabilité →', 20, titleHeight + 44);
+    probabilities.forEach((probability, index) => {
+      ctx.textAlign = 'center';
+      ctx.fillText(probability, labelWidth + cellWidth * index + cellWidth / 2, titleHeight + headerHeight / 2);
+    });
+
+    let y = titleHeight + headerHeight;
+    impactRows.forEach((row, rowIndex) => {
+      const rowHeight = rowHeights[rowIndex];
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, y, labelWidth, rowHeight);
+      ctx.fillStyle = '#374151';
+      ctx.font = 'bold 15px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(row.impact, 20, y + rowHeight / 2);
+
+      row.cells.forEach((cell, cellIndex) => {
+        const x = labelWidth + cellWidth * cellIndex;
+        const tone = colors[cell.tone] || colors.emerald;
+        ctx.fillStyle = tone.background;
+        ctx.fillRect(x, y, cellWidth, rowHeight);
+        ctx.strokeStyle = tone.border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, rowHeight - 1);
+
+        const badgeHeight = 29, gap = 7;
+        const totalBadgesHeight = cell.risks.length * badgeHeight + Math.max(0, cell.risks.length - 1) * gap;
+        let badgeY = y + (rowHeight - totalBadgesHeight) / 2;
+        cell.risks.forEach((risk) => {
+          ctx.font = '600 13px Arial, sans-serif';
+          const referenceWidth = ctx.measureText(risk.reference).width;
+          ctx.font = '13px Arial, sans-serif';
+          const trendLabel = `· ${risk.trend}`;
+          const trendWidth = ctx.measureText(trendLabel).width;
+          const badgeWidth = Math.min(cellWidth - 28, referenceWidth + trendWidth + 34);
+          const badgeX = x + (cellWidth - badgeWidth) / 2;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 7);
+          ctx.fill();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.stroke();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.font = 'bold 13px Arial, sans-serif';
+          ctx.fillStyle = '#252a31';
+          const textX = badgeX + (badgeWidth - referenceWidth - trendWidth - 10) / 2;
+          ctx.fillText(risk.reference, textX, badgeY + badgeHeight / 2);
+          ctx.font = '13px Arial, sans-serif';
+          ctx.fillStyle = trendColors[risk.trend] || '#68737d';
+          ctx.fillText(trendLabel, textX + referenceWidth + 10, badgeY + badgeHeight / 2);
+          badgeY += badgeHeight + gap;
+        });
+      });
+      y += rowHeight;
+    });
+
+    ctx.fillStyle = '#252a31';
+    ctx.font = 'bold 20px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Liste détaillée des risques', 20, detailsTop + detailTitleHeight / 2);
+    let detailY = detailsTop + detailTitleHeight;
+    ctx.fillStyle = '#4f35a8';
+    ctx.fillRect(0, detailY, width, detailHeaderHeight);
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    let columnX = 0;
+    detailColumns.forEach((column) => {
+      ctx.textAlign = 'left';
+      ctx.fillText(column.label, columnX + 10, detailY + detailHeaderHeight / 2, column.width - 20);
+      columnX += column.width;
+    });
+    detailY += detailHeaderHeight;
+
+    detailRows.forEach((row, rowIndex) => {
+      const layout = detailRowLayouts[rowIndex];
+      const rowHeight = layout.height;
+      ctx.fillStyle = rowIndex % 2 ? '#ffffff' : '#fbfcfd';
+      ctx.fillRect(0, detailY, width, rowHeight);
+      let x = 0;
+      row.forEach((value, columnIndex) => {
+        const column = detailColumns[columnIndex];
+        const lines = layout.lines[columnIndex];
+        const blockHeight = lines.length * detailLineHeight;
+        const firstBaseline = detailY + (rowHeight - blockHeight) / 2 + detailLineHeight / 2;
+        if (columnIndex === 2 || columnIndex === 3) {
+          const valueColors = value === 'Faible'
+            ? {background:'#e9f6ef', text:'#21845b'}
+            : value === 'Fort' || value === 'Modérée' || value === 'Modéré'
+              ? {background:'#fff4d8', text:'#9c6900'}
+              : {background:'#fde8ec', text:'#bd334d'};
+          ctx.fillStyle = valueColors.background;
+          ctx.fillRect(x, detailY, column.width, rowHeight);
+          ctx.fillStyle = valueColors.text;
+        } else if (columnIndex === 5) ctx.fillStyle = trendColors[value] || '#59636d';
+        else ctx.fillStyle = columnIndex === 0 ? '#5554c5' : '#252a31';
+        ctx.font = columnIndex === 0 ? 'bold 13px Arial, sans-serif' : '14px Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        lines.forEach((line, lineIndex) => ctx.fillText(line, x + 10, firstBaseline + lineIndex * detailLineHeight, column.width - 20));
+        ctx.strokeStyle = '#e6e9ec';
+        ctx.strokeRect(x + 0.5, detailY + 0.5, column.width - 1, rowHeight - 1);
+        x += column.width;
+      });
+      detailY += rowHeight;
+    });
+
+    const cropTop = part === 'matrix' ? 0 : detailsTop;
+    const cropHeight = part === 'matrix' ? matrixBottom : height - detailsTop;
+    const output = document.createElement('canvas');
+    const outputContext = output.getContext('2d');
+    if (!outputContext) return;
+    output.width = width * scale;
+    output.height = cropHeight * scale;
+    outputContext.drawImage(canvas, 0, cropTop * scale, width * scale, cropHeight * scale, 0, 0, width * scale, cropHeight * scale);
+
+    output.toBlob((blob) => {
+      if (!blob) return;
+      const link = document.createElement('a');
+      const slug = (table.dataset.project || 'projet').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+      link.download = `${part === 'matrix' ? 'Matrice-risques' : 'Liste-risques'}-${slug}.png`;
+      link.href = URL.createObjectURL(blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  };
+
+  matrixButton.addEventListener('click', () => exportPng('matrix'));
+  listButton.addEventListener('click', () => exportPng('list'));
+})();
+</script>
+{% endblock %}

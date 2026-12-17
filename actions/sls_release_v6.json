@@ -1,0 +1,747 @@
+{
+    "version":  1,
+    "title":  "SLS Release V6",
+    "items":  [
+                  {
+                      "closedAt":  "2026-10-21",
+                      "id":  "A01",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A01",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Déploiement",
+                      "measure":  "Prendre contact avec Marouane pour suivre la résolution de l\u0027anomalie Microsoft liée au blocage du déploiement de l\u0027environnement de maintenance",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-10-20",
+                      "id":  "A02",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A02",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Mail envoyé le 20/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Mail",
+                      "measure":  "Vérifier l\u0027état des mailbox en environnement de dev et de maintenance",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "A03",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A03",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Cf. Support de COMOP du 27/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Pilotage",
+                      "measure":  "Lister l\u0027ensemble des incidents et réserves ouvertes pour avoir une vision d\u0027ensemble exhaustive",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "A04",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A04",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Benjamin suit le ticket",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Vérifier qui suit le ticket Microsoft lié à l\u0027incident INC3026506",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-11-03",
+                      "id":  "A05",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A05",
+                      "owner":  "Guillaume B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Réserves closes",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Vérifier la résolution des réserves 9061 et 9158",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-03"
+                  },
+                  {
+                      "closedAt":  "2026-11-03",
+                      "id":  "A06",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A06",
+                      "owner":  "Guillaume B.",
+                      "comments":  [
+                                       {
+                                           "text":  "A vérifier au prochain COMOP",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Valider la qualification hors garantie de la réserve 8982",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-03"
+                  },
+                  {
+                      "closedAt":  "2026-10-26",
+                      "id":  "A07",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A07",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Réponse de Thomas : les réserves seront intégrées au backlog SLS",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Portail",
+                      "measure":  "Envoyer un mail à Thomas et Pauline pour statuer sur le traitement des réserves portail V5 : voir si retrait du backlog ou intégration dans un sprint DIGIT",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-10-20",
+                      "id":  "A08",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A08",
+                      "owner":  "Ludivine T.",
+                      "comments":  [
+                                       {
+                                           "text":  "Point planifié par Ludivine.",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Roadmap",
+                      "measure":  "Planification d\u0027un point de revue de roadmap 2027 après la restitution de la phase 2 des ateliers Architecture Request avec Clémence et Thomas",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-20"
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "A09",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-20",
+                      "sourceId":  "A09",
+                      "owner":  "Elodie",
+                      "comments":  [
+                                       {
+                                           "text":  "Interruption de service prévue le samedi 14/11",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "MEP",
+                      "measure":  "Vérifier avec Marouane si une interruption de service est prévue dans le cadre de la MEP Digit",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D01",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-26",
+                      "sourceId":  "D01",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+                                       {
+                                           "text":  "Décision tracée dans le mail de Thomas du 26/10",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Les reliquat des réserves portail V5 va être intégré au backlog SLS",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "A10",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-26",
+                      "sourceId":  "A10",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Accès testés et ok",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Accès",
+                      "measure":  "Donner les droits à Mickaël et à Benjamin de modifier l\u0027assignation des incidents dans SNOW",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  "2026-10-27",
+                      "id":  "A11",
+                      "type":  "Action",
+                      "createdAt":  "2026-10-27",
+                      "sourceId":  "A11",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Ajouté dans le CR du COMOP",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Pilotage",
+                      "measure":  "Ajouter le stream sur les tableaux des incidents et des réserves du support",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-10-27"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D02",
+                      "type":  "Décision",
+                      "createdAt":  "2026-10-27",
+                      "sourceId":  "D02",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Workflow",
+                      "measure":  "La clôture des tickets peut être demandée par CGI dans ALM mais elle est systématiquement réalisée par SLS",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-11-10",
+                      "id":  "A12",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-02",
+                      "sourceId":  "A12",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Délai insuffisant pour traiter les tickets avant la fin du sprint DIGIT",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Planifier un nouveau point avec Marouane pour le traitement de nouvelles réserves",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-03"
+                  },
+                  {
+                      "closedAt":  "2026-11-10",
+                      "id":  "A13",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-03",
+                      "sourceId":  "A13",
+                      "owner":  "Elodie",
+                      "comments":  [
+                                       {
+                                           "text":  "Cf. slide 6 du COMOP du 10/11",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Analyser et qualifier les régressions de fonctionnalités non documentées dans les spécifications (4 tickets)",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-10"
+                  },
+                  {
+                      "closedAt":  "2026-11-16",
+                      "id":  "A14",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A14",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Datamodel envoyé",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Livrable",
+                      "measure":  "Envoyer le datamodel à Elodie",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-10"
+                  },
+                  {
+                      "closedAt":  "2026-11-16",
+                      "id":  "A15",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A15",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Proposition d’utiliser le BDC 9040024093/1 (8 116,00€) pour financer l’atelier",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Commande",
+                      "measure":  "Transmettre la proposition commerciale pour l\u0027atelier de cadrage architecture request additionnel",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-10"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A16",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A16",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+                                       {
+                                           "text":  "Action dépendante d\u0027une évolution de la connexion entre CRM et portail (Andy Crowther)",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Planifier UAT Aster2 API",
+                      "status":  "À faire",
+                      "dueDate":  "2026-12-31"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A17",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A17",
+                      "owner":  "",
+                      "comments":  [
+                                       {
+                                           "text":  "Intégrer le sujet dans le prochain projet",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Périmètre",
+                      "measure":  "Revoir la solution Main pour sécuriser les prochaines livraisons full",
+                      "status":  "À faire",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A18",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A18",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Release V6 ETA Semi-Billing",
+                      "status":  "En cours",
+                      "dueDate":  "2026-11-30"
+                  },
+                  {
+                      "closedAt":  "2026-11-16",
+                      "id":  "A19",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A19",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Se coordonner avec l\u0027équipe de dev et avec Thomas à son retour.",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Lister les besoins et actions à réaliser côté portail pour CGI",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-17"
+                  },
+                  {
+                      "closedAt":  "2026-11-16",
+                      "id":  "A20",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A20",
+                      "owner":  "Tom D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Tickets clôturés",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Mettre à jour le statut des tickets 9061 et 9158",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-10"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A21",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A21",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+                                       {
+                                           "text":  "A tester en prod et à clôturer si ok",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Mettre à jour le statut du ticket 9257",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-17"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D03",
+                      "type":  "Décision",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "D03",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Décision prise en COMOP le 10/11/2026",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "En cas d\u0027incidents de production urgent entre le 10/11 et le 21/11, le sujet sera traité par DIGIT",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-11-17",
+                      "id":  "A22",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-10",
+                      "sourceId":  "A22",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "On passe bien par un patch et non par une release full pour la livraison des correctifs",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Préciser le process de livraison des correctifs post sprint DIGIT",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-17"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A23",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-16",
+                      "sourceId":  "A23",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Proposition de créneaux transmises le 16/11",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Planifier l\u0027atelier complémentaire Architecture Request",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-11-17",
+                      "id":  "A24",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-16",
+                      "sourceId":  "A24",
+                      "owner":  "Elodie",
+                      "comments":  [
+                                       {
+                                           "text":  "Le datamodel a été validé en COMOP",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Livrable",
+                      "measure":  "Valider le Datamodel",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D04",
+                      "type":  "Décision",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "D04",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "On remplace le statut Awaiting Caller par le statut Awaiting Appointment pour éviter la clôture automatique des tickets",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D05",
+                      "type":  "Décision",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "D05",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Documentation",
+                      "measure":  "La correction des documentations est assurée par DIGIT lorsque celle-ci est nécessaire",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D06",
+                      "type":  "Décision",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "D06",
+                      "owner":  "Ludivine T.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "L\u0027incident INC3001157 sera traité en tant qu\u0027incident et non en tant qu\u0027évol étant donné la faible charge.",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  "2026-11-23",
+                      "id":  "A36",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "A24",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Documentation",
+                      "measure":  "Demander à DIGIT d\u0027intégrer les modifications de documentation liée à l\u0027incident INC3001157",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A25",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "A25",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Solution trop lourde et contraignante, on propose de transmettre le sujet à DIGIT",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Voir avec l\u0027équipe de développements s\u0027il est possible de tester le ticket 9215 en partage d\u0027écran avec un utilisateur (Cyril Coutaudier)",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A26",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "A26",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Cf. A25",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "S\u0027informer sur les possibilités d\u0027enrolement de Smartphone CGI pour les tests de tickets sur mobile",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A27",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-17",
+                      "sourceId":  "A27",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Réserve clôturée",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Valider l\u0027environnement sur lequel tester la réserve 9257",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-20"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A28",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-24",
+                      "sourceId":  "A28",
+                      "owner":  "Thomas L.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Décaler l\u0027atelier du 24/11 au 27/11",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-24"
+                  },
+                  {
+                      "closedAt":  "2026-11-24",
+                      "id":  "A29",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-24",
+                      "sourceId":  "A29",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Environnements",
+                      "measure":  "Demander à Elodie et Marouane si l\u0027environnement de DEV est dispo pour l\u0027équipe de dev CGI",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-11-24"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A30",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-24",
+                      "sourceId":  "A30",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Transmettre les préconisations de CGI pour le traitement de l\u0027incident INC3046515",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-18"
+                  },
+                  {
+                      "closedAt":  "2026-12-01",
+                      "id":  "A31",
+                      "type":  "Action",
+                      "createdAt":  "2026-11-24",
+                      "sourceId":  "A31",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Le ticket va être pris en charge par DIGIT en tant qu\u0027incident de production",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Réserves",
+                      "measure":  "Demander à Elodie et Marouane si DIGIT peut prendre en charge le ticket 9215",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-04"
+                  },
+                  {
+                      "closedAt":  "2026-12-01",
+                      "id":  "A32",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-01",
+                      "sourceId":  "A32",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "Ticket clôturé par Mickaël",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Clôturer l\u0027incident INC2363470",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-01"
+                  },
+                  {
+                      "closedAt":  "2026-12-02",
+                      "id":  "A33",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-01",
+                      "sourceId":  "A33",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Accord transmis le 02/12",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Organisation",
+                      "measure":  "Transmettre l\u0027accord d\u0027utilisation du Github Copilot CGI une fois officialisé",
+                      "status":  "Terminé",
+                      "dueDate":  "2026-12-31"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "D07",
+                      "type":  "Décision",
+                      "createdAt":  "2026-12-02",
+                      "sourceId":  "D07",
+                      "owner":  "Clémence B.",
+                      "comments":  [
+                                       {
+                                           "text":  "Mail de Clémence du 02/12",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Copilot",
+                      "measure":  "L\u0027équipe est autorisée à utiliser le Github Copilot CGI pour les développements",
+                      "status":  "",
+                      "dueDate":  null
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A34",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-07",
+                      "sourceId":  "A34",
+                      "owner":  "Nicolas D.",
+                      "comments":  [
+                                       {
+                                           "text":  "A planifier en janvier",
+                                           "date":  null
+                                       }
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Prévoir un point entre Thomas et Benjamin L. pour transmettre les informations sur le ticket INC3046515",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-18"
+                  },
+                  {
+                      "closedAt":  null,
+                      "id":  "A35",
+                      "type":  "Action",
+                      "createdAt":  "2026-12-15",
+                      "sourceId":  "A35",
+                      "owner":  "Elodie",
+                      "comments":  [
+
+                                   ],
+                      "theme":  "Incidents",
+                      "measure":  "Valider la disponibilité de l\u0027environnement DEV pour le traitement des vulnérabilités",
+                      "status":  "En cours",
+                      "dueDate":  "2026-12-16"
+                  }
+              ]
+}
