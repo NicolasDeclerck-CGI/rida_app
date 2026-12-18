@@ -1,0 +1,1 @@
+<tr id="todo-row-{{ task.pk }}" hx-swap-oob="delete"></tr>{% if next_task %}{% include "actions/partials/project_todo_row.html" with task=next_task todo_oob=True today=today %}{% endif %}

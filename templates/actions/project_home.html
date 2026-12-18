@@ -45,8 +45,31 @@
 <section class="mt-6 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
   <div class="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
     <div><h2 class="font-semibold text-slate-800">ToDo du projet</h2><p class="mt-1 text-xs text-slate-500">Tâches associées non terminées</p></div>
-    <a href="{% url 'todo_index' %}?project={{ selected_project.pk }}" class="shrink-0 text-sm font-medium text-accent hover:underline">Gérer les tâches</a>
+    <div class="flex items-center gap-2"><button type="button" aria-label="Ajouter une tâche" title="Ajouter une tâche" aria-expanded="false" aria-controls="project-todo-create" data-toggle-project-todo class="grid h-8 w-8 shrink-0 place-items-center rounded-md text-accent hover:bg-indigo-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" /></svg></button><a href="{% url 'todo_index' %}?project={{ selected_project.pk }}" class="shrink-0 text-sm font-medium text-accent hover:underline">Gérer les tâches</a></div>
   </div>
-  {% if project_todo_tasks %}<div class="overflow-x-auto"><table class="w-full min-w-[560px] text-left"><thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-[.1em] text-slate-400"><tr><th class="px-5 py-3 sm:px-6">Tâche</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Date prévue</th></tr></thead><tbody class="divide-y divide-slate-100">{% for task in project_todo_tasks %}<tr class="hover:bg-indigo-50/20"><td class="px-5 py-3.5 text-sm font-medium text-slate-700 sm:px-6">{{ task.title }}{% if task.is_recurring %}<span class="ml-2 text-xs font-normal text-indigo-600" title="Tâche périodique">↻ {% if task.recurrence_frequency == 'custom' %}Tous les {{ task.custom_interval_days }} jours{% else %}{{ task.get_recurrence_frequency_display }}{% endif %}</span>{% endif %}</td><td class="px-5 py-3.5">{% if task.status == 'doing' %}<span class="pill pill-doing">{{ task.get_status_display }}</span>{% else %}<span class="pill pill-todo">{{ task.get_status_display }}</span>{% endif %}</td><td class="whitespace-nowrap px-5 py-3.5 text-sm {% if task.planned_date < today %}font-medium text-rose-600{% else %}text-slate-500{% endif %}">{{ task.planned_date|date:"d/m/Y" }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="px-6 py-8 text-center"><p class="text-sm text-slate-500">Aucune tâche ToDo non terminée pour ce projet.</p><a href="{% url 'todo_index' %}?project={{ selected_project.pk }}" class="mt-2 inline-block text-sm font-medium text-accent hover:underline">Ajouter une tâche</a></div>{% endif %}
+  <form id="project-todo-create" method="post" action="{% url 'todo_create' %}?project_panel=1" hx-post="{% url 'todo_create' %}?project_panel=1" hx-target="#project-todo-rows" hx-swap="afterbegin" class="hidden gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4 sm:grid-cols-[minmax(180px,1fr)_150px_150px_auto] sm:items-start sm:px-6">
+    {% csrf_token %}<input type="hidden" name="project" value="{{ selected_project.pk }}">
+    <label class="sr-only" for="{{ project_todo_form.title.id_for_label }}">Nouvelle tâche</label><div>{{ project_todo_form.title }}{% for error in project_todo_form.title.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+    <div class="hidden">{{ project_todo_form.project }}{{ project_todo_form.status }}{{ project_todo_form.is_recurring }}{{ project_todo_form.recurrence_frequency }}{{ project_todo_form.custom_interval_days }}</div>
+    <label class="sr-only" for="{{ project_todo_form.planned_date.id_for_label }}">Date prévue</label><div>{{ project_todo_form.planned_date }}</div>
+    <button type="submit" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600">Ajouter</button>
+    <div id="project-todo-feedback" class="text-sm text-rose-600 sm:col-span-4"></div>
+  </form>
+  <div class="overflow-x-auto"><table class="w-full min-w-[560px] text-left"><thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-[.1em] text-slate-400"><tr><th class="px-5 py-3 sm:px-6">Tâche</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Date prévue</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="project-todo-rows" class="divide-y divide-slate-100">
+    {% for task in project_todo_tasks %}{% include "actions/partials/project_todo_row.html" %}{% empty %}<tr id="project-todo-empty"><td colspan="4" class="px-6 py-8 text-center text-sm text-slate-500">Aucune tâche ToDo non terminée pour ce projet.</td></tr>{% endfor %}
+  </tbody></table></div>
 </section>
+<script>
+  document.querySelectorAll('[data-toggle-project-todo]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const form = document.getElementById(button.getAttribute('aria-controls'));
+      if (!form) return;
+      const isExpanded = button.getAttribute('aria-expanded') === 'true';
+      button.setAttribute('aria-expanded', String(!isExpanded));
+      form.classList.toggle('hidden', isExpanded);
+      form.classList.toggle('grid', !isExpanded);
+      if (!isExpanded) form.querySelector('input[name="title"]')?.focus();
+    });
+  });
+</script>
 {% endblock %}

@@ -1,6 +1,7 @@
 from django import forms
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from .models import Client, Comment, Entry, FlashReport, Meeting, Project, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
@@ -207,7 +208,13 @@ class MeetingForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         project = project or getattr(self.instance, "project", None)
         self.fields["meeting_date"].input_formats = ["%Y-%m-%d"]
-        self.fields["todo_tasks"].queryset = TodoTask.objects.filter(project=project) if project else TodoTask.objects.all()
+        todo_queryset = TodoTask.objects.filter(project=project) if project else TodoTask.objects.all()
+        todo_queryset = todo_queryset.exclude(status=TodoTask.Status.DONE)
+        if self.instance.pk:
+            todo_queryset = (TodoTask.objects.filter(project=project) if project else TodoTask.objects.all()).filter(
+                ~Q(status=TodoTask.Status.DONE) | Q(pk__in=self.instance.todo_tasks.values("pk"))
+            )
+        self.fields["todo_tasks"].queryset = todo_queryset
         rida_queryset = Entry.objects.filter(kind=Entry.Kind.ACTION).exclude(status=Entry.Status.DONE)
         self.fields["rida_items"].queryset = rida_queryset.filter(project=project) if project else rida_queryset
         self.fields["todo_tasks"].required = False

@@ -25,7 +25,10 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Les références RIDA et risques sont uniques par projet. Ne pas supposer qu’une référence est unique sur toute la base.
 - Les entrées RIDA ont les types Action, Décision et Information. Les meetings peuvent associer uniquement des Actions non terminées; respecter cette règle dans les formulaires, la sélection affichée et la validation serveur.
 - Les ToDo peuvent être liées à un projet ou transverses. Une occurrence périodique terminée crée la prochaine occurrence depuis la logique du modèle `TodoTask`.
-- Les meetings peuvent être liés à un projet ou transverses (`Meeting.project` nullable). Un meeting transverse propose les ToDo de tous les projets et les Actions RIDA ouvertes de tous les projets.
+- Le panel ToDo de l’accueil projet permet la création, la modification en place et le passage au statut terminé avec HTMX; garder ses fragments dédiés synchronisés avec les vues ToDo partagées.
+- Les meetings peuvent être liés à un projet ou transverses (`Meeting.project` nullable). Un meeting transverse propose les ToDo non terminées et les Actions RIDA ouvertes de tous les projets.
+- La sélection de ToDo disponibles pour un meeting exclut les tâches terminées. Les ToDo terminées déjà associées restent visibles et peuvent être désassociées sans apparaître dans les choix disponibles.
+- Depuis un meeting enregistré, la création d’une ToDo ou d’une Action RIDA se fait dans une modale HTMX et associe directement le nouvel élément au meeting. Pour un meeting transverse, laisser choisir le projet; pour RIDA, ne créer que des Actions ouvertes. Synchroniser les fragments OOB avec les cases à cocher déjà utilisées par le formulaire du meeting et fermer la modale après le settle HTMX.
 - La date de mise à jour du risque est gérée par le modèle, elle n’est pas éditable dans les formulaires. L’historique suit impact, probabilité et tendance.
 - Les champs de texte riche doivent être nettoyés à l’enregistrement avec `sanitize_rich_text`.
 - Garder les exports cohérents avec les contenus visibles et les règles métier : Excel via openpyxl, PDF via ReportLab, et exports PNG côté navigateur lorsqu’ils existent.
@@ -35,12 +38,13 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 ## Interface et interactions
 
 - La navigation globale comporte une section Admin avec l’entrée Membres pour gérer les coefficients Jira.
-- L’écran Export JIRA permet de choisir un filtre ou un snapshot, d’enregistrer un snapshot nommé et de trier les colonnes du tableau. Les worklogs détaillés restent accessibles dans le volet latéral redimensionnable.
+- L’écran Export JIRA permet de choisir un filtre ou un snapshot, d’enregistrer un snapshot nommé et de trier les colonnes du tableau. Les indicateurs comprennent les totaux Original Estimate, Remaining Estimate, atterrissage et delta. La gestion (renommage/suppression) des snapshots se trouve sur l’écran dédié accessible par le bouton « Gérer les snapshots ». Le volet latéral redimensionnable présente les durées des worklogs en tableau récapitulatif, regroupées par semaine, auteur et date, sans détailler les tickets.
 
 - Les pages utilisent les templates Django, Tailwind CSS depuis CDN et HTMX depuis CDN. Il n’y a pas de build frontend ni de `package.json`.
 - Pour les mises à jour HTMX, réutiliser ou créer des fragments sous `templates/actions/partials/`; maintenir les cibles, identifiants DOM et réponses serveur ensemble.
 - Les listes d’éléments associables dans les meetings utilisent des cases à cocher avec titre et échéance. Les meetings transverses doivent indiquer le projet de chaque item.
 - Les commentaires d’actions RIDA depuis un meeting utilisent des vues HTMX dédiées, un panneau modal et un fragment de bouton avec compteur/pastille; garder les identifiants DOM et les réponses OOB synchronisés.
+- Les invitations Outlook des meetings sont générées en `.ics` avec le projet préfixé au titre, « Ordre du jour : » en gras, les ToDo et actions RIDA associées en liste à puces (sans libellé de catégorie ni référence RIDA), puis les notes après un saut de ligne. Sans durée de meeting dans le modèle, utiliser une durée d’une heure.
 - Les icônes de boutons utilisent des SVG Heroicons inline, avec un libellé accessible (`aria-label` ou `title`).
 - Les messages de confirmation utilisent le système de messages Django et le toast partagé dans `base.html`.
 - La page d’accueil projet contient un bloc de liens utiles; ne pas ajouter de raccourci redondant vers cette même page dans les cartes des modules.

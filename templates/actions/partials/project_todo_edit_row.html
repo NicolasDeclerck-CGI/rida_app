@@ -1,0 +1,9 @@
+<tr id="todo-row-{{ task.pk }}" class="bg-indigo-50/30"><td colspan="4" class="px-4 py-3">
+  <form method="post" hx-post="{% url 'todo_edit' task.pk %}?project_panel=1" hx-target="closest tr" hx-swap="outerHTML" class="grid items-start gap-2 sm:grid-cols-[minmax(160px,1fr)_140px_150px_auto_auto]">
+    {% csrf_token %}<input type="hidden" name="project" value="{{ task.project_id|default:'' }}"><input type="hidden" name="is_recurring" value="{% if task.is_recurring %}on{% endif %}"><input type="hidden" name="recurrence_frequency" value="{{ task.recurrence_frequency }}"><input type="hidden" name="custom_interval_days" value="{{ task.custom_interval_days|default:'' }}">
+    <div>{{ form.title }}{% for error in form.title.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+    <div>{{ form.status }}</div><div>{{ form.planned_date }}{% for error in form.planned_date.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div>
+    <button type="submit" class="rounded-lg bg-accent px-3 py-2.5 text-sm font-medium text-white">Enregistrer</button>
+    <button type="button" hx-get="{% url 'todo_row' task.pk %}?project_panel=1" hx-target="closest tr" hx-swap="outerHTML" class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">Annuler</button>
+  </form>
+</td></tr>

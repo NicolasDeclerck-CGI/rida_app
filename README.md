@@ -10,10 +10,11 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 
 ### Export JIRA
 
-- Chaque projet peut enregistrer plusieurs filtres Jira par nom et ID, puis exporter leurs worklogs et consolider les heures par issue parente. Le détail des worklogs est affiché dans un volet latéral; les colonnes du tableau sont triables.
+- Chaque projet peut enregistrer plusieurs filtres Jira par nom et ID, puis exporter leurs worklogs et consolider les heures par issue parente. Le volet latéral présente les durées en tableau, regroupées par semaine, auteur et date; les tickets détaillés n’y sont pas affichés. Les colonnes du tableau principal sont triables.
 - Les durées sont converties en jours. Le réel utilise le coefficient heures/jour enregistré pour chaque membre, avec 8 h/j par défaut. Original Estimate et Remaining Estimate utilisent 8 h/j; l’atterrissage vaut réel + restant. Le delta vaut atterrissage − Original Estimate et est coloré selon qu’il est positif ou négatif.
+- Les indicateurs de l’export incluent également le total du Remaining Estimate, converti en jours.
 - Les coefficients sont partagés entre les projets. Les participants sans coefficient sont signalés après un export et peuvent être ajoutés depuis une modale. La liste et la gestion des coefficients sont accessibles dans **Admin → Membres**.
-- Un résultat peut être enregistré sous forme de snapshot nommé, rattaché au projet. Les snapshots conservent les détails et les conversions de l’export; on peut les réafficher sans appeler Jira, les renommer ou les supprimer.
+- Un résultat peut être enregistré sous forme de snapshot nommé, rattaché au projet. Les snapshots conservent les détails et les conversions de l’export; on peut les réafficher sans appeler Jira. Leur renommage et leur suppression se font depuis l’écran dédié « Gérer les snapshots ».
 - La connexion utilise `JIRA_BASE_URL` et `JIRA_API_TOKEN` définies dans l’environnement du serveur. Ne pas enregistrer le jeton dans le dépôt.
 
 ### Portefeuille et projets
@@ -49,16 +50,19 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Les ToDo peuvent être transverses ou rattachées à un projet. Elles ont un statut (« A démarrer », « En Cours », « Terminé ») et une date prévue.
 - La page ToDo permet les créations et modifications directement dans le tableau avec HTMX. Une tâche peut être marquée terminée, commentée, modifiée ou supprimée.
 - Une tâche peut être périodique : chaque semaine, chaque mois ou tous les *x* jours. À la fin d’une occurrence, la suivante est créée automatiquement.
-- La page d’accueil et la page d’un projet affichent les ToDo ouvertes correspondantes. Les ToDo associées à un meeting peuvent aussi être consultées et marquées comme réalisées depuis le meeting.
+- La page d’accueil et la page d’un projet affichent les ToDo ouvertes correspondantes. Dans le panel ToDo d’un projet, on peut ajouter une tâche, la modifier avec l’icône crayon ou la marquer terminée sans quitter l’accueil projet. Les ToDo associées à un meeting peuvent aussi être consultées et marquées comme réalisées depuis le meeting.
 
 ### Meetings
 
 - Un meeting possède un nom, une date, des notes en texte riche et des associations à des ToDo et à des actions RIDA.
+- Lorsqu’on associe des ToDo à un meeting, seules les tâches non terminées sont proposées; les tâches terminées déjà associées restent visibles et peuvent être retirées.
+- Depuis la page d’un meeting enregistré, les boutons « Nouvelle ToDo » et « Nouvel item RIDA » ouvrent une modale. La nouvelle tâche ou action est créée et associée immédiatement au meeting; les meetings transverses permettent de choisir le projet de l’élément.
 - Il peut être rattaché à un projet ou être transverse. Un meeting transverse peut sélectionner les ToDo de tous les projets (y compris les ToDo transverses) et les actions RIDA non terminées de tous les projets.
 - Les items disponibles sont présentés sous forme de liste à cases à cocher avec leur échéance. Le nom du projet est affiché dans les meetings transverses.
 - Les items RIDA proposés aux meetings sont uniquement les Actions non terminées; les Décisions, Informations et actions terminées en sont exclues.
 - Les ToDo affichent leur statut et une icône pour ouvrir ou ajouter des commentaires. Une ToDo peut être marquée réalisée directement depuis le meeting.
 - Les actions RIDA associées ou disponibles proposent également une icône de commentaires; consulter et ajouter un commentaire se fait dans une modale.
+- Le bouton « Invitation Outlook » télécharge un fichier `.ics` avec le nom du projet préfixé au titre, l’heure, puis « Ordre du jour : » en gras et les ToDo/actions RIDA associées en liste à puces (sans catégorie ni référence RIDA); les notes suivent après un saut de ligne. En l’absence de durée enregistrée, l’invitation dure une heure.
 
 ### Liens utiles
 

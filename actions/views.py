@@ -1,5 +1,7 @@
 from io import BytesIO
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
+from html import unescape
+import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, urlsplit
 
@@ -11,6 +13,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
@@ -116,6 +119,7 @@ def project_home(request, project_id):
         "useful_links": selected_project.useful_links.all(),
         "project_todo_tasks": selected_project.todo_tasks.exclude(status=TodoTask.Status.DONE).order_by("planned_date", "id"),
         "project_todo_count": selected_project.todo_tasks.exclude(status=TodoTask.Status.DONE).count(),
+        "project_todo_form": TodoTaskForm(initial={"project": selected_project, "planned_date": today}),
         "due_actions": due_actions,
         "today": today,
         "period_end": period_end,
@@ -136,6 +140,7 @@ def jira_export(request, project_id):
     conversion_data = []
     missing_participants = []
     total_original_estimate_days = 0
+    total_remaining_days = 0
     total_landing_days = 0
     total_delta_days = 0
     action = request.POST.get("action") if request.method == "POST" else ""
@@ -170,6 +175,8 @@ def jira_export(request, project_id):
                 messages.success(request, "Snapshot supprimé.")
                 if return_snapshot_id == str(deleted_snapshot_id):
                     return_snapshot_id = ""
+            if return_snapshot_id == "manage":
+                return redirect(f"{reverse('jira_export', args=[project.pk])}?manage_snapshots=1")
             if return_snapshot_id and JiraExportSnapshot.objects.filter(pk=return_snapshot_id, project=project).exists():
                 return redirect(f"{reverse('jira_export', args=[project.pk])}?snapshot_id={return_snapshot_id}")
             return redirect("jira_export", project_id=project.pk)
@@ -214,6 +221,10 @@ def jira_export(request, project_id):
         total_original_estimate_days = snapshot_data["total_original_estimate_days"]
         total_landing_days = snapshot_data["total_landing_days"]
         total_delta_days = snapshot_data["total_delta_days"]
+        total_remaining_days = snapshot_data.get(
+            "total_remaining_days",
+            sum(group.get("remaining_estimate_days", 0) for group in result_groups),
+        )
         selected_filter_id = str(snapshot_data.get("filter_pk", ""))
         selected_filter_name = selected_snapshot.filter_name
     elif result_groups:
@@ -246,6 +257,7 @@ def jira_export(request, project_id):
             })
         missing_participants = sorted(missing_participants_set)
         total_original_estimate_days = sum(group["original_estimate_days"] for group in result_groups)
+        total_remaining_days = sum(group["remaining_estimate_days"] for group in result_groups)
         total_landing_days = sum(group["landing_days"] for group in result_groups)
         total_delta_days = total_landing_days - total_original_estimate_days
         if action == "export":
@@ -254,6 +266,7 @@ def jira_export(request, project_id):
                 "conversion_data": conversion_data,
                 "coefficients": coefficients,
                 "total_original_estimate_days": total_original_estimate_days,
+                "total_remaining_days": total_remaining_days,
                 "total_landing_days": total_landing_days,
                 "total_delta_days": total_delta_days,
                 "filter_id": saved_filter.filter_id,
@@ -266,11 +279,49 @@ def jira_export(request, project_id):
                 "filter_pk": saved_filter.pk,
                 "data": pending_data,
             }
+    for group in result_groups:
+        weeks = {}
+        for worklog in group.get("worklogs", []):
+            author = worklog.get("author") or "Auteur inconnu"
+            started = worklog.get("started") or "Date inconnue"
+            try:
+                work_date = datetime.strptime(started, "%Y-%m-%d").date()
+                week_start = work_date - timedelta(days=work_date.weekday())
+                iso_week = work_date.isocalendar()
+                week_key = week_start.isoformat()
+                week_label = f"Semaine {iso_week.week} ({iso_week.year}) · {week_start:%d/%m/%Y} – {week_start + timedelta(days=6):%d/%m/%Y}"
+            except ValueError:
+                week_key = ""
+                week_label = "Semaine inconnue"
+            week = weeks.setdefault(week_key, {"label": week_label, "authors": {}})
+            dates = week["authors"].setdefault(author, {})
+            dates.setdefault(started, []).append(worklog)
+        group["week_groups"] = [
+            {
+                "label": week["label"],
+                "author_groups": [
+                    {
+                        "author": author,
+                        "date_groups": [
+                            {
+                                "date": datetime.strptime(started, "%Y-%m-%d").strftime("%d/%m/%Y") if started != "Date inconnue" else started,
+                                "hours": sum(worklog.get("hours", worklog.get("seconds", 0) / 3600) for worklog in entries),
+                                "days": sum(worklog.get("days", 0) for worklog in entries),
+                            }
+                            for started, entries in sorted(dates.items(), reverse=True)
+                        ],
+                    }
+                    for author, dates in sorted(week["authors"].items(), key=lambda item: item[0].casefold())
+                ],
+            }
+            for _, week in sorted(weeks.items(), key=lambda item: (item[0] != "", item[0]), reverse=True)
+        ]
     return render(request, "actions/jira_export.html", {
         "selected_project": project, "active_module": "jira_export",
         "jira_filters": project.jira_filters.all(), "result_groups": result_groups,
         "selected_filter_id": selected_filter_id,
         "total_original_estimate_days": total_original_estimate_days,
+        "total_remaining_days": total_remaining_days,
         "total_landing_days": total_landing_days,
         "total_delta_days": total_delta_days,
         "coefficients": coefficients,
@@ -281,6 +332,7 @@ def jira_export(request, project_id):
         "selected_snapshot": selected_snapshot,
         "is_snapshot": is_snapshot,
         "manage_filters": request.GET.get("manage") == "1",
+        "manage_snapshots": request.GET.get("manage_snapshots") == "1",
     })
 
 
@@ -407,20 +459,23 @@ def todo_index(request):
 def todo_create(request):
     form = TodoTaskForm(request.POST)
     if not form.is_valid():
-        response = render(request, "actions/partials/todo_create_errors.html", {"form": form})
-        response["HX-Retarget"] = "#todo-form-feedback"
+        panel_mode = request.GET.get("project_panel") == "1"
+        response = render(request, "actions/partials/project_todo_create_errors.html" if panel_mode else "actions/partials/todo_create_errors.html", {"form": form})
+        response["HX-Retarget"] = "#project-todo-feedback" if panel_mode else "#todo-form-feedback"
         response["HX-Reswap"] = "innerHTML"
         return response
     task = form.save()
     task.comment_count = 0
-    response = render(request, "actions/partials/todo_row.html", {"task": task})
+    panel_mode = request.GET.get("project_panel") == "1"
+    response = render(request, "actions/partials/project_todo_row.html" if panel_mode else "actions/partials/todo_row.html", {"task": task, "today": timezone.localdate(), "is_new": panel_mode})
     response["HX-Trigger"] = "todoCreated"
     return response
 
 
 def todo_row(request, pk):
     task = get_object_or_404(TodoTask.objects.select_related("project").annotate(comment_count=Count("comments")), pk=pk)
-    return render(request, "actions/partials/todo_row.html", {"task": task})
+    panel_mode = request.GET.get("project_panel") == "1"
+    return render(request, "actions/partials/project_todo_row.html" if panel_mode else "actions/partials/todo_row.html", {"task": task, "today": timezone.localdate()})
 
 
 def todo_task_change_response(request, task, next_task=None):
@@ -451,8 +506,13 @@ def todo_edit(request, pk):
         was_completed = task.status == TodoTask.Status.DONE
         task = form.save()
         next_task = TodoTask.objects.filter(recurrence_parent=task).annotate(comment_count=Count("comments")).first() if not was_completed and task.status == TodoTask.Status.DONE else None
+        if request.GET.get("project_panel") == "1":
+            if task.status == TodoTask.Status.DONE:
+                return render(request, "actions/partials/project_todo_completed.html", {"task": task, "next_task": next_task, "today": timezone.localdate()})
+            return render(request, "actions/partials/project_todo_row.html", {"task": task, "today": timezone.localdate()})
         return todo_task_change_response(request, task, next_task)
-    return render(request, "actions/partials/todo_edit_row.html", {"task": task, "form": form})
+    panel_mode = request.GET.get("project_panel") == "1"
+    return render(request, "actions/partials/project_todo_edit_row.html" if panel_mode else "actions/partials/todo_edit_row.html", {"task": task, "form": form})
 
 
 @require_POST
@@ -462,6 +522,8 @@ def todo_complete(request, pk):
     task.status = TodoTask.Status.DONE
     task.save(update_fields={"status"})
     next_task = TodoTask.objects.filter(recurrence_parent=task).annotate(comment_count=Count("comments")).first() if not was_completed else None
+    if request.GET.get("project_panel") == "1":
+        return render(request, "actions/partials/project_todo_completed.html", {"task": task, "next_task": next_task, "today": timezone.localdate()})
     return todo_task_change_response(request, task, next_task)
 
 
@@ -829,6 +891,64 @@ def autosave_meeting_notes(request, pk):
     return JsonResponse({"saved": True})
 
 
+def export_meeting_ics(request, pk):
+    meeting = get_object_or_404(
+        Meeting.objects.select_related("project").prefetch_related("todo_tasks", "rida_items"), pk=pk
+    )
+    title = f"{meeting.project.name} - {meeting.name}" if meeting.project else meeting.name
+    agenda_items = [task.title for task in meeting.todo_tasks.all()]
+    agenda_items.extend(item.measure for item in meeting.rida_items.all())
+    notes_html = re.sub(r"<br\s*/?>", "\n", meeting.notes or "", flags=re.IGNORECASE)
+    notes_html = re.sub(r"</(p|div|li|h[1-6])\s*>", "\n", notes_html, flags=re.IGNORECASE)
+    notes = unescape(strip_tags(notes_html)).strip()
+    plain_agenda = ["Ordre du jour :"]
+    plain_agenda.extend(f"• {item}" for item in agenda_items)
+    if notes:
+        plain_agenda.extend(["", notes])
+    description = "\n".join(plain_agenda)
+    html_agenda = "<b>Ordre du jour :</b>"
+    if agenda_items:
+        html_agenda += "<ul>" + "".join(f"<li>{item}</li>" for item in agenda_items) + "</ul>"
+    if notes:
+        html_agenda += "<br>" + (meeting.notes or "")
+
+    # Outlook needs an end time; use a one-hour default when no duration is stored.
+    local_start = datetime.combine(meeting.meeting_date, meeting.meeting_time or datetime.min.time())
+    start = timezone.make_aware(local_start, timezone.get_current_timezone()).astimezone(datetime_timezone.utc)
+    end = start + timedelta(hours=1)
+
+    def ical_escape(value):
+        return str(value).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "")
+
+    def ical_line(name, value):
+        line = f"{name}:{ical_escape(value)}"
+        # Fold long UTF-8 lines as required by RFC 5545.
+        chunks, current, size = [], "", 0
+        for char in line:
+            encoded_size = len(char.encode("utf-8"))
+            if size + encoded_size > 73:
+                chunks.append(current)
+                current, size = " ", 1
+            current += char
+            size += encoded_size
+        chunks.append(current)
+        return "\r\n".join(chunks)
+
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//RIDA App//Meeting//FR", "CALSCALE:GREGORIAN",
+        "BEGIN:VEVENT", ical_line("UID", f"meeting-{meeting.pk}@rida-app"),
+        ical_line("DTSTAMP", datetime.now(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")),
+        ical_line("DTSTART", start.strftime("%Y%m%dT%H%M%SZ")),
+        ical_line("DTEND", end.strftime("%Y%m%dT%H%M%SZ")),
+        ical_line("SUMMARY", title), ical_line("DESCRIPTION", description),
+        ical_line("X-ALT-DESC;FMTTYPE=text/html", html_agenda),
+        "END:VEVENT", "END:VCALENDAR",
+    ]
+    response = HttpResponse("\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{slugify(title) or "meeting"}.ics"'
+    return response
+
+
 def meeting_selection_context(form, project):
     def selected_ids(field_name):
         values = form[field_name].value() or []
@@ -838,12 +958,13 @@ def meeting_selection_context(form, project):
 
     todo_tasks = TodoTask.objects.select_related("project").annotate(comment_count=Count("comments")).order_by("planned_date", "id")
     rida_items = Entry.objects.select_related("project").filter(kind=Entry.Kind.ACTION).exclude(status=Entry.Status.DONE).annotate(comment_count=Count("comments")).order_by("due_date", "reference")
+    todo_ids = selected_ids("todo_tasks")
+    todo_tasks = todo_tasks.filter(~Q(status=TodoTask.Status.DONE) | Q(pk__in=todo_ids))
     if project:
         todo_tasks = todo_tasks.filter(project=project)
         rida_items = rida_items.filter(project=project)
     todo_tasks = list(todo_tasks)
     rida_items = list(rida_items)
-    todo_ids = selected_ids("todo_tasks")
     rida_ids = selected_ids("rida_items")
     return {
         "associated_todo_tasks": [task for task in todo_tasks if task.pk in todo_ids],
@@ -851,6 +972,60 @@ def meeting_selection_context(form, project):
         "associated_rida_items": [item for item in rida_items if item.pk in rida_ids],
         "available_rida_items": [item for item in rida_items if item.pk not in rida_ids],
     }
+
+
+def meeting_add_todo(request, pk):
+    meeting = get_object_or_404(Meeting.objects.select_related("project"), pk=pk)
+    initial = {"planned_date": timezone.localdate(), "project": meeting.project}
+    data = request.POST.copy() if request.method == "POST" else None
+    if data is not None and meeting.project_id:
+        data["project"] = str(meeting.project_id)
+    form = TodoTaskForm(data, initial=initial)
+    form.fields["status"].choices = [
+        choice for choice in form.fields["status"].choices
+        if choice[0] != TodoTask.Status.DONE
+    ]
+    if meeting.project_id:
+        form.fields["project"].queryset = Project.objects.filter(pk=meeting.project_id)
+    if request.method == "POST" and form.is_valid():
+        task = form.save()
+        meeting.todo_tasks.add(task)
+        task.comment_count = 0
+        response = render(request, "actions/partials/meeting_created_todo.html", {"meeting": meeting, "task": task})
+        response["HX-Trigger-After-Settle"] = "meetingItemCreated"
+        return response
+    return render(request, "actions/partials/meeting_add_todo_form.html", {"meeting": meeting, "form": form})
+
+
+def meeting_add_rida(request, pk):
+    meeting = get_object_or_404(Meeting.objects.select_related("project"), pk=pk)
+    data = request.POST.copy() if request.method == "POST" else None
+    if data is not None:
+        data["kind"] = Entry.Kind.ACTION
+        data["status"] = Entry.Status.TODO
+        data["created_at"] = timezone.localdate().isoformat()
+        data["closed_at"] = ""
+        if meeting.project_id:
+            data["project"] = str(meeting.project_id)
+    initial = {"kind": Entry.Kind.ACTION, "status": Entry.Status.TODO, "created_at": timezone.localdate()}
+    if meeting.project_id:
+        initial["project"] = meeting.project_id
+    form = EntryForm(data, initial=initial)
+    if meeting.project_id:
+        form.fields["project"].queryset = Project.objects.filter(pk=meeting.project_id)
+    if request.method == "POST" and form.is_valid():
+        item = form.save(commit=False)
+        item.kind = Entry.Kind.ACTION
+        item.status = Entry.Status.TODO
+        item.closed_at = None
+        item.save()
+        form.save_m2m()
+        meeting.rida_items.add(item)
+        item.comment_count = 0
+        response = render(request, "actions/partials/meeting_created_rida.html", {"meeting": meeting, "item": item})
+        response["HX-Trigger-After-Settle"] = "meetingItemCreated"
+        return response
+    return render(request, "actions/partials/meeting_add_rida_form.html", {"meeting": meeting, "form": form})
 
 
 def create_meeting(request, project_id):
