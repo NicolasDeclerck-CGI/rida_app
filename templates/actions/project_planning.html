@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block main_width %}max-w-none{% endblock %}
+{% block title %}Planning · {{ selected_project.name }}{% endblock %}
+{% block content %}
+<style>
+  .planning-table .field{padding:.35rem .5rem;font-size:.75rem;min-height:2rem;border-radius:.45rem}
+  .planning-resizable-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem}
+  #planning-gantt-container .plotly-graph-div{width:100%!important;max-width:100%}
+  .planning-resize-handle{display:none}
+  @media(min-width:1280px){.planning-resizable-layout{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);align-items:stretch}.planning-resize-handle{display:flex;align-items:center;justify-content:center;cursor:col-resize;touch-action:none;user-select:none}.planning-resize-handle:focus-visible{outline:2px solid #6366f1;outline-offset:2px;border-radius:6px}.planning-resize-grip{width:4px;height:42px;border-radius:999px;background:#cbd5e1;transition:background .15s}.planning-resize-handle:hover .planning-resize-grip,.planning-resize-handle:focus-visible .planning-resize-grip{background:#6366f1}}
+</style>
+<section class="mb-6">
+  <h1 class="text-3xl font-semibold tracking-tight text-slate-800">Planning</h1>
+  <p class="mt-2 text-sm text-slate-500">Phases et jalons de {{ selected_project.name }}.</p>
+</section>
+<div id="planning-resizable-layout" class="planning-resizable-layout" data-storage-key="planning-pane-width-{{ selected_project.pk }}">
+  <section class="min-w-0 rounded-xl border border-slate-200/80 bg-white shadow-soft">
+    <div class="border-b border-slate-100 px-5 py-4"><h2 class="font-semibold text-slate-800">Phases et jalons</h2><p class="mt-1 text-xs text-slate-500">Modifiez un élément sur sa ligne ou ajoutez-en un dans la dernière ligne.</p></div>
+    <div class="p-5">
+      <p id="planning-autosave-status" class="mb-2 min-h-4 text-right text-[11px] text-slate-400" aria-live="polite"></p>
+      <h3 class="mb-3 text-sm font-semibold text-slate-700">Phases</h3>
+      <div class="overflow-x-auto">
+        <div role="table" aria-label="Phases du projet" class="planning-table min-w-[700px]">
+          <div role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Début</span><span role="columnheader">Fin</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
+          {% for row in phase_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell">{{ row.form.name }}{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.start_date }}{% for error in row.form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.end_date }}{% for error in row.form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer la phase" title="Supprimer la phase" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucune phase enregistrée.</p>{% endfor %}
+          <form method="post" role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><div role="cell">{{ phase_create_form.name }}{% for error in phase_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.start_date }}{% for error in phase_create_form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.end_date }}{% for error in phase_create_form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.status }}{% for error in phase_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
+        </div>
+      </div>
+
+      <h3 class="mb-3 mt-7 text-sm font-semibold text-slate-700">Jalons</h3>
+      <div class="overflow-x-auto">
+        <div role="table" aria-label="Jalons du projet" class="planning-table min-w-[600px]">
+          <div role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Échéance</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
+          {% for row in milestone_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell">{{ row.form.name }}{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.due_date }}{% for error in row.form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer le jalon" title="Supprimer le jalon" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucun jalon enregistré.</p>{% endfor %}
+          <form method="post" role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><div role="cell">{{ milestone_create_form.name }}{% for error in milestone_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ milestone_create_form.due_date }}{% for error in milestone_create_form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ milestone_create_form.status }}{% for error in milestone_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div id="planning-resize-handle" class="planning-resize-handle" role="separator" aria-label="Redimensionner la largeur entre la liste et le Gantt" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"><span class="planning-resize-grip" aria-hidden="true"></span></div>
+  <section class="min-w-0 rounded-xl border border-slate-200/80 bg-white shadow-soft">
+  <div class="border-b border-slate-100 px-5 py-4"><h2 class="font-semibold text-slate-800">Gantt</h2><p class="mt-1 text-xs text-slate-500">Les phases suivent leurs dates de début et de fin; les jalons sont positionnés sur leur échéance.</p></div>
+  {% if gantt_html %}<div id="planning-gantt-container" class="min-w-0 overflow-hidden p-3 sm:p-5">{{ gantt_html|safe }}</div>{% else %}<div class="px-5 py-12 text-center text-sm text-slate-500">Ajoutez une phase ou un jalon pour afficher le Gantt.</div>{% endif %}
+</section>
+</div>
+<script>
+(() => {
+  const layout = document.getElementById('planning-resizable-layout');
+  const handle = document.getElementById('planning-resize-handle');
+  if (!layout || !handle) return;
+  const storageKey = layout.dataset.storageKey;
+  const minRatio = 0.30;
+  const maxRatio = 0.70;
+  let ratio = 0.5;
+  try {
+    const savedRatio = Number(window.localStorage.getItem(storageKey));
+    if (Number.isFinite(savedRatio) && savedRatio >= minRatio && savedRatio <= maxRatio) ratio = savedRatio;
+  } catch (_error) {}
+  const desktop = window.matchMedia('(min-width: 1280px)');
+  const applyRatio = () => {
+    if (!desktop.matches) {
+      layout.style.gridTemplateColumns = '';
+      return;
+    }
+    const available = layout.clientWidth - 40 - 12;
+    layout.style.gridTemplateColumns = `minmax(0, ${Math.round(available * ratio)}px) 12px minmax(0, 1fr)`;
+    handle.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  };
+  const saveRatio = () => {
+    try { window.localStorage.setItem(storageKey, String(ratio)); } catch (_error) {}
+  };
+  const setRatioFromPointer = (clientX) => {
+    const rect = layout.getBoundingClientRect();
+    const available = rect.width - 40 - 12;
+    ratio = Math.min(maxRatio, Math.max(minRatio, (clientX - rect.left - 26) / available));
+    applyRatio();
+    saveRatio();
+  };
+  handle.addEventListener('pointerdown', (event) => {
+    if (!desktop.matches) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    setRatioFromPointer(event.clientX);
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (handle.hasPointerCapture(event.pointerId)) setRatioFromPointer(event.clientX);
+  });
+  handle.addEventListener('keydown', (event) => {
+    if (!desktop.matches || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    ratio = Math.min(maxRatio, Math.max(minRatio, ratio + (event.key === 'ArrowRight' ? 0.025 : -0.025)));
+    applyRatio();
+    saveRatio();
+  });
+  window.addEventListener('resize', applyRatio);
+  applyRatio();
+  const ganttContainer = document.getElementById('planning-gantt-container');
+  const plot = ganttContainer?.querySelector('.js-plotly-plot');
+  if (ganttContainer && plot && window.ResizeObserver) {
+    let previousWidth = 0;
+    const observer = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0].contentRect.width);
+      if (width === previousWidth) return;
+      previousWidth = width;
+      requestAnimationFrame(() => {
+        if (window.Plotly && plot.isConnected) window.Plotly.Plots.resize(plot);
+      });
+    });
+    observer.observe(ganttContainer);
+  }
+})();
+</script>
+<script>
+(() => {
+  const forms = document.querySelectorAll('.planning-table form');
+  const states = new WeakMap();
+  const setFeedback = (_form, message, isError = false) => {
+    const feedback = document.getElementById('planning-autosave-status');
+    if (!feedback) return;
+    feedback.textContent = message;
+    feedback.classList.toggle('text-rose-600', isError);
+    feedback.classList.toggle('text-slate-400', !isError);
+  };
+  const queueSave = (form, delay = 500) => {
+    const state = states.get(form);
+    state.dirty = true;
+    window.clearTimeout(state.timer);
+    state.timer = window.setTimeout(() => save(form), delay);
+  };
+  const save = async (form) => {
+    const state = states.get(form);
+    if (state.saving) return;
+    if (!form.checkValidity()) {
+      state.dirty = false;
+      setFeedback(form, 'Complétez les champs requis.');
+      return;
+    }
+    state.saving = true;
+    state.dirty = false;
+    setFeedback(form, 'Enregistrement…');
+    try {
+      const response = await fetch(window.location.href, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: {'X-Requested-With': 'XMLHttpRequest'},
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        setFeedback(form, 'Vérifiez les dates et les champs saisis.', true);
+      } else if (result.created) {
+        window.location.reload();
+        return;
+      } else {
+        const plot = document.querySelector('#planning-gantt-container .js-plotly-plot');
+        if (plot && window.Plotly && result.figure) {
+          await window.Plotly.react(plot, result.figure.data, result.figure.layout, {responsive: true, displayModeBar: false});
+        }
+        setFeedback(form, 'Enregistré');
+      }
+    } catch (_error) {
+      setFeedback(form, 'Enregistrement impossible. Réessayez.', true);
+    } finally {
+      state.saving = false;
+      if (state.dirty) queueSave(form, 250);
+    }
+  };
+  forms.forEach((form) => {
+    states.set(form, {timer: null, saving: false, dirty: false});
+    form.addEventListener('input', () => queueSave(form));
+    form.addEventListener('change', () => queueSave(form));
+    form.addEventListener('submit', (event) => {
+      if (event.submitter?.value === 'delete') return;
+      event.preventDefault();
+      queueSave(form, 0);
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -40,7 +40,7 @@ def fetch_filter_worklogs(filter_id):
         jql = saved_filter.get("jql")
         if not jql:
             raise JiraExportError("Le filtre Jira ne contient pas de requête JQL accessible.")
-        fields = ["summary", "parent", "issuetype", "project", "worklog", "timeoriginalestimate", "timeestimate"]
+        fields = ["summary", "parent", "labels", "issuetype", "project", "worklog", "timeoriginalestimate", "timeestimate"]
         try:
             jira_fields = _request(session, "field")
             epic_field = next((f["id"] for f in jira_fields if f.get("name", "").lower() == "epic link"), None)
@@ -58,17 +58,22 @@ def fetch_filter_worklogs(filter_id):
                 break
         groups = {}
         parent_summaries = {}
+        parent_labels = {}
         for issue in issues:
             fields_data = issue.get("fields", {})
             parent = fields_data.get("parent") or {}
             parent_key = parent.get("key") or (fields_data.get(epic_field) if epic_field else None) or issue.get("key")
             parent_summary = (parent.get("fields") or {}).get("summary") or (fields_data.get("summary") if parent_key == issue.get("key") else "")
-            if parent_key != issue.get("key") and not parent_summary:
+            labels = fields_data.get("labels", []) if parent_key == issue.get("key") else (parent.get("fields") or {}).get("labels", [])
+            if parent_key != issue.get("key") and (not parent_summary or not labels):
                 if parent_key not in parent_summaries:
-                    parent_data = _request(session, f"issue/{quote(parent_key, safe='')}", fields="summary")
+                    parent_data = _request(session, f"issue/{quote(parent_key, safe='')}", fields="summary,labels")
                     parent_summaries[parent_key] = (parent_data.get("fields") or {}).get("summary", "")
-                parent_summary = parent_summaries[parent_key]
-            group = groups.setdefault(parent_key, {"key": parent_key, "summary": parent_summary, "seconds": 0, "estimated_seconds": 0, "remaining_seconds": 0, "worklogs": []})
+                    parent_labels[parent_key] = (parent_data.get("fields") or {}).get("labels", [])
+                parent_summary = parent_summary or parent_summaries[parent_key]
+            if parent_key != issue.get("key") and parent_key in parent_labels:
+                labels = parent_labels[parent_key]
+            group = groups.setdefault(parent_key, {"key": parent_key, "summary": parent_summary, "labels": labels, "seconds": 0, "estimated_seconds": 0, "remaining_seconds": 0, "worklogs": []})
             group["estimated_seconds"] += int(fields_data.get("timeoriginalestimate") or 0)
             group["remaining_seconds"] += int(fields_data.get("timeestimate") or 0)
             worklog_page = _request(session, f"issue/{quote(issue['key'], safe='')}/worklog", startAt=0, maxResults=100)

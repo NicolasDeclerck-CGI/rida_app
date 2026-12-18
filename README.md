@@ -32,6 +32,11 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Une action peut être associée à un ou plusieurs risques. Les actions associées apparaissent dans le détail du risque.
 - Export Excel du RIDA. Les fonctions d’import et d’export JSON ne font pas partie de l’interface.
 
+### Planning
+
+- Chaque projet dispose d’un planning composé de phases (nom, dates de début et de fin, statut A débuter / En cours / Terminée) et de jalons (nom, échéance, statut A venir / Validé).
+- La page Planning permet d’ajouter et modifier les éléments dans des tableaux éditables, avec sauvegarde automatique après modification d’un champ; la suppression se fait avec l’icône de corbeille. Le Gantt Plotly s’affiche à droite de la liste, positionne les phases sur leurs dates et les jalons sur leur échéance, suit la largeur du panneau et signale le jour courant lorsqu’il est dans la période représentée. Sur grand écran, la séparation entre les deux panneaux est redimensionnable et le réglage est conservé par projet dans le navigateur.
+
 ### Risques
 
 - Chaque risque est rattaché à un projet et possède une référence unique dans ce projet, un titre, un impact, une probabilité, une tendance, une date d’ouverture, une date de mise à jour automatique et des commentaires.
@@ -43,7 +48,15 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 
 - Un flash report contient une date, un titre initialisé avec la date du jour, une météo globale, une tendance, une synthèse globale (messages clés et points d’attention) et les indicateurs Planning, Scope, Budget, Qualité, Risques, Équipe, Relation Client et Décisions.
 - Les champs de contenu sont en texte riche. Le champ Pilotage a été supprimé.
-- L’export PDF contient les informations du flash report, la matrice et le tableau des risques, ainsi que les actions de remédiation identifiées (actions RIDA liées aux risques du projet).
+- Les exports PDF et HTML contiennent les informations du flash report, les risques et les actions de remédiation identifiées (actions RIDA liées aux risques du projet).
+- L’export PDF reprend la présentation HTML avec les mêmes informations d’en-tête, les indicateurs en cartes sur deux colonnes, les accents indigo, les fonds de risque colorés et les deltas Original/Vendu.
+- La météo et la tendance sont mises en évidence en haut à droite dans les exports HTML et PDF; les états de tendance ont des flèches vectorielles distinctes, dont un chevron bas pour la dégradation.
+- Les icônes météo et tendance sont grandes, centrées, avec leur libellé sous l’icône.
+- Depuis l’édition d’un flash report enregistré, la prévisualisation HTML ouvre le rendu dans le navigateur avant le téléchargement et permet de revenir à l’édition.
+- Le formulaire de flash report enregistre automatiquement les modifications après une courte pause. Un nouveau rapport est créé lors de sa première sauvegarde automatique; l’enregistrement manuel reste disponible.
+- L’export HTML présente les indicateurs avec des icônes, une matrice des risques, des niveaux colorés pour la probabilité, l’impact et la tendance, et des tableaux Jira avec chiffres alignés, delta coloré et totaux.
+- Un flash report peut référencer plusieurs snapshots Jira du même projet et afficher, pour chacun, la consolidation par issue parente, par label, ou les deux. Les exports utilisent les données figées des snapshots et ne relancent pas Jira.
+- Dans un snapshot Jira affiché, la consolidation par label permet d’enregistrer une valeur manuelle « Vendu » en jours pour chaque label. Les consolidations affichent le delta par rapport à Original Estimate et, si Vendu est saisi, un second delta par rapport à Vendu. Dans l’export HTML du flash report, Vendu apparaît en première colonne, suivi de Original Estimate; sans valeur enregistrée, Vendu n’est pas affiché.
 
 ### ToDo
 
@@ -63,6 +76,8 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Les ToDo affichent leur statut et une icône pour ouvrir ou ajouter des commentaires. Une ToDo peut être marquée réalisée directement depuis le meeting.
 - Les actions RIDA associées ou disponibles proposent également une icône de commentaires; consulter et ajouter un commentaire se fait dans une modale.
 - Le bouton « Invitation Outlook » télécharge un fichier `.ics` avec le nom du projet préfixé au titre, l’heure, puis « Ordre du jour : » en gras et les ToDo/actions RIDA associées en liste à puces (sans catégorie ni référence RIDA); les notes suivent après un saut de ligne. En l’absence de durée enregistrée, l’invitation dure une heure.
+
+- En mode liste, les meetings sont répartis entre les meetings passés, ceux du jour et ceux à venir. Les blocs passé et à venir sont repliés par défaut; en transverse, les meetings restent regroupés par projet.
 
 ### Liens utiles
 
@@ -103,7 +118,7 @@ Pour une base existante après récupération de changements, appliquer les migr
 python manage.py migrate
 ```
 
-La dernière migration présente est `0025_jiraexportsnapshot.py`, qui ajoute le stockage des snapshots Jira. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
+La migration `0025_jiraexportsnapshot.py` a ajouté le stockage des snapshots Jira. La migration `0026_flashreportjirasnapshot.py` a ajouté leur association aux flash reports; `0027_flashreportmultijirasnapshots.py` permet d’en associer plusieurs et préserve les liens existants. La migration `0028_project_planning.py` ajoute les phases et jalons du planning projet. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
 
 ## Dépendances
 
@@ -111,6 +126,7 @@ La dernière migration présente est `0025_jiraexportsnapshot.py`, qui ajoute le
 - SQLite, fourni avec Python
 - openpyxl pour les exports Excel
 - ReportLab pour les exports PDF
+- Plotly et pandas pour le Gantt du planning
 - requests pour les appels à l’API Jira
 - Tailwind CSS CDN et HTMX CDN côté navigateur
 

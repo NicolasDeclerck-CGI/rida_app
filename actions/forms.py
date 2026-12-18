@@ -2,7 +2,7 @@ from django import forms
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from .models import Client, Comment, Entry, FlashReport, Meeting, Project, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+from .models import Client, Comment, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
 
@@ -56,6 +56,35 @@ class ProjectForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["client"].queryset = Client.objects.all()
         self.fields["client"].required = False
+
+
+class ProjectPhaseForm(forms.ModelForm):
+    class Meta:
+        model = ProjectPhase
+        fields = ["name", "start_date", "end_date", "status"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom de la phase"}),
+            "start_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "end_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "status": forms.Select(attrs={"class": "field"}),
+        }
+
+    def clean(self):
+        data = super().clean()
+        if data.get("start_date") and data.get("end_date") and data["end_date"] < data["start_date"]:
+            self.add_error("end_date", "La fin doit être égale ou postérieure au début.")
+        return data
+
+
+class ProjectMilestoneForm(forms.ModelForm):
+    class Meta:
+        model = ProjectMilestone
+        fields = ["name", "due_date", "status"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom du jalon"}),
+            "due_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "status": forms.Select(attrs={"class": "field"}),
+        }
 
 
 class ClientForm(forms.ModelForm):
@@ -168,7 +197,7 @@ class FlashReportForm(forms.ModelForm):
     class Meta:
         model = FlashReport
         fields = [
-            "title", "report_date", "weather", "trend", "key_messages", "points_attention",
+            "title", "report_date", "weather", "trend", "jira_snapshots", "jira_consolidation", "key_messages", "points_attention",
             "planning", "scope", "budget", "quality", "risks_summary", "team",
             "client_relation", "decisions",
         ]
@@ -178,7 +207,11 @@ class FlashReportForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
+        project = kwargs.pop("project", None)
         super().__init__(*args, **kwargs)
+        project = project or getattr(self.instance, "project", None)
+        self.fields["jira_snapshots"].queryset = project.jira_snapshots.all() if project else JiraExportSnapshot.objects.none()
+        self.fields["jira_snapshots"].widget.attrs.update({"size": 6})
         for field in self.fields.values():
             field.widget.attrs["class"] = "field"
 

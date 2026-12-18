@@ -1,6 +1,7 @@
 from io import BytesIO
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
-from html import unescape
+from html import escape, unescape
+import json
 import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, urlsplit
@@ -16,9 +17,13 @@ from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.io import to_html
 
-from .forms import ClientForm, CommentForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
-from .models import Client, Comment, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
+from .forms import ClientForm, CommentForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
+from .models import Client, Comment, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
 from .jira import JiraExportError, fetch_filter_worklogs
 
 def project_for_id(value):
@@ -129,6 +134,161 @@ def project_home(request, project_id):
     return render(request, "actions/project_home.html", context)
 
 
+def build_planning_gantt(phases, milestones, return_figure=False):
+    chart_items = []
+    for phase in phases:
+        chart_items.append({"key": f"phase-{phase.pk}", "label": escape(phase.name), "kind": "phase", "start": phase.start_date, "end": phase.end_date + timedelta(days=1), "status": phase.get_status_display(), "status_code": phase.status})
+    for milestone in milestones:
+        chart_items.append({"key": f"milestone-{milestone.pk}", "label": escape(milestone.name), "kind": "milestone", "start": milestone.due_date, "end": milestone.due_date + timedelta(days=1), "status": milestone.get_status_display(), "status_code": milestone.status})
+    chart_items.sort(key=lambda item: (item["start"], item["kind"], item["label"].casefold()))
+    if not chart_items:
+        return go.Figure() if return_figure else ""
+
+    phase_colors = {"starting": "#94a3b8", "doing": "#6366f1", "done": "#10b981"}
+    milestone_colors = {"upcoming": "#f59e0b", "validated": "#059669"}
+    phase_data = [
+        {"row": item["key"], "label": item["label"], "start": item["start"], "end": item["end"], "status": item["status"]}
+        for item in chart_items if item["kind"] == "phase"
+    ]
+    if phase_data:
+        figure = px.timeline(
+            pd.DataFrame(phase_data), x_start="start", x_end="end", y="row", color="status",
+            hover_name="label", color_discrete_map={
+                "A débuter": phase_colors["starting"],
+                "En cours": phase_colors["doing"],
+                "Terminée": phase_colors["done"],
+            },
+        )
+        figure.update_traces(marker_line_width=0)
+    else:
+        figure = go.Figure()
+
+    for status_code, status_label in ProjectMilestone.Status.choices:
+        milestone_data = [item for item in chart_items if item["kind"] == "milestone" and item["status_code"] == status_code]
+        if not milestone_data:
+            continue
+        figure.add_trace(go.Scatter(
+            x=[item["start"] for item in milestone_data],
+            y=[item["key"] for item in milestone_data],
+            customdata=[item["label"] for item in milestone_data],
+            mode="markers",
+            marker={"symbol": "diamond", "size": 12, "color": milestone_colors[status_code]},
+            name=f"Jalon · {status_label}",
+            hovertemplate="<b>%{customdata}</b><br>" + status_label + "<br>%{x|%d/%m/%Y}<extra></extra>",
+        ))
+
+    start_date = min(item["start"] for item in chart_items)
+    end_date = max(item["end"] for item in chart_items)
+    if end_date == start_date:
+        end_date += timedelta(days=1)
+    keys = [item["key"] for item in chart_items]
+    labels = [item["label"] for item in chart_items]
+    figure.update_layout(
+        height=max(250, len(chart_items) * 54 + 110),
+        autosize=True,
+        margin={"l": 12, "r": 16, "t": 25, "b": 52},
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+        font={"family": "Inter, ui-sans-serif, system-ui", "size": 12, "color": "#475569"},
+        legend={"orientation": "h", "y": -0.18, "x": 0},
+        bargap=0.35,
+    )
+    figure.update_xaxes(
+        type="date",
+        range=[start_date.isoformat(), end_date.isoformat()],
+        tickformat="%d/%m/%Y" if (end_date - start_date).days <= 90 else "%b %Y",
+        showgrid=True,
+        gridcolor="#e2e8f0",
+        zeroline=False,
+        title=None,
+    )
+    figure.update_yaxes(
+        type="category",
+        categoryorder="array",
+        categoryarray=keys,
+        tickmode="array",
+        tickvals=keys,
+        ticktext=labels,
+        autorange="reversed",
+        showgrid=True,
+        gridcolor="#f1f5f9",
+        title=None,
+    )
+    today = timezone.localdate()
+    if start_date <= today <= end_date:
+        today_iso = today.isoformat()
+        figure.add_shape(
+            type="line", x0=today_iso, x1=today_iso, y0=0, y1=1,
+            xref="x", yref="paper", layer="above",
+            line={"color": "#e11d48", "width": 2, "dash": "dash"},
+        )
+        figure.add_annotation(
+            x=today_iso, y=1, xref="x", yref="paper", yshift=12,
+            text="Aujourd’hui", showarrow=False,
+            font={"size": 10, "color": "#be123c"},
+            bgcolor="rgba(255,255,255,0.9)",
+        )
+    if return_figure:
+        return figure
+    return to_html(figure, full_html=False, include_plotlyjs="cdn", config={"responsive": True, "displayModeBar": False})
+
+
+def project_planning(request, project_id):
+    project = get_object_or_404(Project, pk=project_id)
+    phases = list(project.phases.all())
+    milestones = list(project.milestones.all())
+    if request.method == "POST":
+        kind = request.POST.get("kind")
+        action = request.POST.get("action", "save")
+        model = ProjectPhase if kind == "phase" else ProjectMilestone if kind == "milestone" else None
+        if model is None:
+            messages.error(request, "Type d’élément inconnu.")
+            return redirect("project_planning", project_id=project.pk)
+        if action == "delete":
+            get_object_or_404(model, pk=request.POST.get("item_id"), project=project).delete()
+            messages.success(request, "Élément du planning supprimé.")
+            return redirect("project_planning", project_id=project.pk)
+        instance = None
+        if request.POST.get("item_id"):
+            instance = get_object_or_404(model, pk=request.POST["item_id"], project=project)
+        form_class = ProjectPhaseForm if kind == "phase" else ProjectMilestoneForm
+        form = form_class(request.POST, instance=instance)
+        if form.is_valid():
+            item = form.save(commit=False)
+            item.project = project
+            item.save()
+            if request.headers.get("x-requested-with") == "XMLHttpRequest":
+                if instance is None:
+                    return JsonResponse({"ok": True, "created": True})
+                figure = build_planning_gantt(list(project.phases.all()), list(project.milestones.all()), return_figure=True)
+                return JsonResponse({"ok": True, "created": False, "figure": json.loads(figure.to_json())})
+            messages.success(request, "Élément du planning enregistré.")
+            return redirect("project_planning", project_id=project.pk)
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "errors": form.errors}, status=400)
+        messages.error(request, "Vérifiez les champs du formulaire.")
+        if instance:
+            if kind == "phase":
+                phases = [{"item": p, "form": form if p.pk == instance.pk else ProjectPhaseForm(instance=p)} for p in phases]
+            else:
+                milestones = [{"item": m, "form": form if m.pk == instance.pk else ProjectMilestoneForm(instance=m)} for m in milestones]
+            context = {"selected_project": project, "active_module": "planning", "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm(), "phase_rows": phases, "milestone_rows": milestones, "gantt_html": build_planning_gantt(list(project.phases.all()), list(project.milestones.all()))}
+            return render(request, "actions/project_planning.html", context)
+        elif kind == "phase":
+            context = {"selected_project": project, "active_module": "planning", "phase_create_form": form, "milestone_create_form": ProjectMilestoneForm(), "phase_rows": [{"item": p, "form": ProjectPhaseForm(instance=p)} for p in phases], "milestone_rows": [{"item": m, "form": ProjectMilestoneForm(instance=m)} for m in milestones], "gantt_html": build_planning_gantt(phases, milestones)}
+            return render(request, "actions/project_planning.html", context)
+        else:
+            context = {"selected_project": project, "active_module": "planning", "phase_create_form": ProjectPhaseForm(), "milestone_create_form": form, "phase_rows": [{"item": p, "form": ProjectPhaseForm(instance=p)} for p in phases], "milestone_rows": [{"item": m, "form": ProjectMilestoneForm(instance=m)} for m in milestones], "gantt_html": build_planning_gantt(phases, milestones)}
+            return render(request, "actions/project_planning.html", context)
+    context = {
+        "selected_project": project, "active_module": "planning", "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm(),
+        "phase_rows": [{"item": p, "form": ProjectPhaseForm(instance=p)} for p in phases],
+        "milestone_rows": [{"item": m, "form": ProjectMilestoneForm(instance=m)} for m in milestones],
+        "gantt_html": build_planning_gantt(phases, milestones),
+    }
+    return render(request, "actions/project_planning.html", context)
+
+
 def jira_export(request, project_id):
     project = get_object_or_404(Project, pk=project_id)
     result_groups = []
@@ -143,6 +303,7 @@ def jira_export(request, project_id):
     total_remaining_days = 0
     total_landing_days = 0
     total_delta_days = 0
+    posted_sold_values = None
     action = request.POST.get("action") if request.method == "POST" else ""
     if request.method == "POST":
         if action == "create":
@@ -202,6 +363,41 @@ def jira_export(request, project_id):
                 result_groups = pending["data"]["result_groups"]
                 selected_filter_id = str(pending.get("filter_pk", ""))
                 selected_filter_name = pending.get("filter_name", "")
+        if action == "save_snapshot_sold":
+            selected_snapshot = get_object_or_404(JiraExportSnapshot, pk=request.POST.get("snapshot_id", ""), project=project)
+            snapshot_labels = sorted({
+                label
+                for group in selected_snapshot.data.get("result_groups", [])
+                for label in (group.get("labels") or ["Sans label"])
+            }, key=str.casefold)
+            posted_sold_values = {}
+            errors = []
+            for index, expected_label in enumerate(snapshot_labels):
+                label = request.POST.get(f"label_key_{index}", "")
+                raw_value = request.POST.get(f"sold_{index}", "").strip()
+                if label != expected_label:
+                    errors.append("La liste des labels a changé. Rechargez le snapshot puis réessayez.")
+                    break
+                if not raw_value:
+                    continue
+                try:
+                    sold_value = Decimal(raw_value.replace(",", "."))
+                    if not sold_value.is_finite() or sold_value < 0:
+                        raise InvalidOperation
+                except (InvalidOperation, ValueError):
+                    errors.append(f"La valeur Vendu pour « {expected_label} » doit être un nombre positif ou nul.")
+                    continue
+                posted_sold_values[expected_label] = str(sold_value)
+            if errors:
+                for error in errors:
+                    messages.error(request, error)
+            else:
+                snapshot_data = dict(selected_snapshot.data)
+                snapshot_data["label_sold_days"] = posted_sold_values
+                selected_snapshot.data = snapshot_data
+                selected_snapshot.save(update_fields=["data"])
+                messages.success(request, "Les valeurs Vendu du snapshot ont été enregistrées.")
+                return redirect(f"{reverse('jira_export', args=[project.pk])}?snapshot_id={selected_snapshot.pk}")
         if action == "export":
             request.session.pop("jira_export_pending", None)
             selected_filter_id = request.POST.get("filter_pk", "")
@@ -211,8 +407,9 @@ def jira_export(request, project_id):
                 result_groups = fetch_filter_worklogs(saved_filter.filter_id)
             except JiraExportError as exc:
                 messages.error(request, str(exc))
-    if request.method == "GET" and request.GET.get("snapshot_id"):
-        selected_snapshot = get_object_or_404(JiraExportSnapshot, pk=request.GET["snapshot_id"], project=project)
+    snapshot_id = request.GET.get("snapshot_id") if request.method == "GET" else request.POST.get("snapshot_id")
+    if (request.method == "GET" and snapshot_id) or (action == "save_snapshot_sold" and selected_snapshot):
+        selected_snapshot = selected_snapshot or get_object_or_404(JiraExportSnapshot, pk=snapshot_id, project=project)
         is_snapshot = True
         snapshot_data = selected_snapshot.data
         result_groups = snapshot_data["result_groups"]
@@ -316,6 +513,22 @@ def jira_export(request, project_id):
             }
             for _, week in sorted(weeks.items(), key=lambda item: (item[0] != "", item[0]), reverse=True)
         ]
+    label_totals = {}
+    for group in result_groups:
+        labels = group.get("labels") or []
+        for label in labels or ["Sans label"]:
+            total = label_totals.setdefault(label, {"label": label, "actual_days": 0, "original_estimate_days": 0, "remaining_estimate_days": 0, "landing_days": 0, "delta_days": 0})
+            for key in ("actual_days", "original_estimate_days", "remaining_estimate_days", "landing_days", "delta_days"):
+                total[key] += group.get(key, 0)
+    stored_sold_values = (selected_snapshot.data.get("label_sold_days", {}) if selected_snapshot else {})
+    if posted_sold_values is not None:
+        stored_sold_values = posted_sold_values
+    for label, row in label_totals.items():
+        row["sold_days"] = stored_sold_values.get(label, "")
+        try:
+            row["delta_sold_days"] = row["landing_days"] - float(row["sold_days"]) if row["sold_days"] != "" else None
+        except (TypeError, ValueError):
+            row["delta_sold_days"] = None
     return render(request, "actions/jira_export.html", {
         "selected_project": project, "active_module": "jira_export",
         "jira_filters": project.jira_filters.all(), "result_groups": result_groups,
@@ -333,6 +546,7 @@ def jira_export(request, project_id):
         "is_snapshot": is_snapshot,
         "manage_filters": request.GET.get("manage") == "1",
         "manage_snapshots": request.GET.get("manage_snapshots") == "1",
+        "label_totals": sorted(label_totals.values(), key=lambda row: row["label"].casefold()),
     })
 
 
@@ -816,11 +1030,19 @@ def meeting_index(request, project_id):
     meetings = selected_project.meetings.annotate(
         todo_count=Count("todo_tasks", distinct=True),
         rida_count=Count("rida_items", distinct=True),
-    )
+    ).order_by("meeting_date", "meeting_time", "name", "id")
+    today = timezone.localdate()
+    meeting_sections = {
+        "past": meetings.filter(meeting_date__lt=today),
+        "today": meetings.filter(meeting_date=today),
+        "upcoming": meetings.filter(meeting_date__gt=today),
+    }
     return render(request, "actions/meeting_index.html", {
         "selected_project": selected_project,
         "active_module": "meetings",
         "meetings": meetings,
+        "meeting_sections": meeting_sections,
+        "today": today,
         "title": f"Meetings · {selected_project.name}",
     })
 
@@ -838,6 +1060,19 @@ def global_meeting_index(request):
         for project in sorted(grouped_meetings, key=lambda project: (project is None, project.name.casefold() if project else ""))
     ]
     today = timezone.localdate()
+    dated_meetings = {"past": [], "today": [], "upcoming": []}
+    for meeting in meetings:
+        section = "past" if meeting.meeting_date < today else "today" if meeting.meeting_date == today else "upcoming"
+        dated_meetings[section].append(meeting)
+    dated_meeting_groups = {}
+    for section, section_meetings in dated_meetings.items():
+        grouped = {}
+        for meeting in section_meetings:
+            grouped.setdefault(meeting.project, []).append(meeting)
+        dated_meeting_groups[section] = [
+            {"project": project, "meetings": grouped[project]}
+            for project in sorted(grouped, key=lambda project: (project is None, project.name.casefold() if project else ""))
+        ]
     requested_week = request.GET.get("week", "")
     try:
         week_start = date.fromisoformat(requested_week)
@@ -857,6 +1092,7 @@ def global_meeting_index(request):
     return render(request, "actions/meeting_index.html", {
         "active_module": "global_meetings",
         "meeting_groups": meeting_groups,
+        "dated_meeting_groups": dated_meeting_groups,
         "is_global_meetings": True,
         "title": "Meetings",
         "meeting_view": "list" if request.GET.get("view") == "list" else "agenda",
@@ -1089,7 +1325,7 @@ def edit_meeting(request, pk):
 def create_flash_report(request, project_id):
     selected_project = get_object_or_404(Project, pk=project_id)
     today = timezone.localdate()
-    form = FlashReportForm(request.POST or None, initial={
+    form = FlashReportForm(request.POST or None, project=selected_project, initial={
         "report_date": today,
         "title": f"Flash report du {today.strftime('%d/%m/%Y')}",
     })
@@ -1110,7 +1346,7 @@ def create_flash_report(request, project_id):
 
 def edit_flash_report(request, pk):
     report = get_object_or_404(FlashReport, pk=pk)
-    form = FlashReportForm(request.POST or None, instance=report)
+    form = FlashReportForm(request.POST or None, instance=report, project=report.project)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Flash report mis à jour.")
@@ -1125,25 +1361,45 @@ def edit_flash_report(request, pk):
     })
 
 
+@require_POST
+def autosave_flash_report(request, project_id=None, pk=None):
+    if pk is not None:
+        report = get_object_or_404(FlashReport, pk=pk)
+        project = report.project
+    else:
+        project = get_object_or_404(Project, pk=project_id)
+        report = FlashReport(project=project)
+    form = FlashReportForm(request.POST, instance=report, project=project)
+    if not form.is_valid():
+        errors = {name: [str(error) for error in field_errors] for name, field_errors in form.errors.items()}
+        return JsonResponse({"saved": False, "errors": errors}, status=400)
+    report = form.save(commit=False)
+    report.project = project
+    report.save()
+    form.save_m2m()
+    return JsonResponse({"saved": True, "id": report.pk, "url": reverse("edit_flash_report", args=[report.pk])})
+
+
 def export_flash_report_pdf(request, pk):
     import unicodedata
     from html import escape
     from html.parser import HTMLParser
 
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    report = get_object_or_404(FlashReport.objects.select_related("project"), pk=pk)
+    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots"), pk=pk)
     project = report.project
     risks = list(project.risks.prefetch_related("comments").all())
     remediation_actions = list(
         project.entries.filter(kind=Entry.Kind.ACTION, risks__project=project)
         .distinct().prefetch_related("risks").order_by("due_date", "reference")
     )
+    jira_data = flash_report_jira_data(report)
 
     def safe_text(value):
         value = unicodedata.normalize("NFKC", str(value or ""))
@@ -1179,18 +1435,58 @@ def export_flash_report_pdf(request, pk):
     page_width, page_height = landscape(A4)
     left_margin = right_margin = 17 * mm
     usable_width = page_width - left_margin - right_margin
+    palette = {
+        "indigo": colors.HexColor("#4f46e5"), "ink": colors.HexColor("#1e293b"),
+        "text": colors.HexColor("#334155"), "muted": colors.HexColor("#64748b"),
+        "line": colors.HexColor("#cbd5e1"), "soft": colors.HexColor("#f1f5f9"),
+        "emerald": colors.HexColor("#d1fae5"), "amber": colors.HexColor("#fef3c7"),
+        "orange": colors.HexColor("#ffedd5"), "rose": colors.HexColor("#ffe4e6"),
+    }
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="ReportTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=19, leading=23, textColor=colors.HexColor("#252a31"), alignment=0, spaceAfter=5))
-    styles.add(ParagraphStyle(name="SectionHeading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=colors.HexColor("#4f46b8"), spaceBefore=13, spaceAfter=6, keepWithNext=True))
-    styles.add(ParagraphStyle(name="FieldHeading", parent=styles["Heading3"], fontName="Helvetica-Bold", fontSize=9, leading=12, textColor=colors.HexColor("#334155"), spaceBefore=5, spaceAfter=2, keepWithNext=True))
-    styles.add(ParagraphStyle(name="ReportBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.5, leading=12, textColor=colors.HexColor("#334155"), spaceAfter=3))
-    styles.add(ParagraphStyle(name="TableText", parent=styles["BodyText"], fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=colors.HexColor("#334155")))
-    styles.add(ParagraphStyle(name="TableHeader", parent=styles["TableText"], fontName="Helvetica-Bold", textColor=colors.white, alignment=0))
+    styles.add(ParagraphStyle(name="ReportTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=21, leading=25, textColor=palette["ink"], alignment=0, spaceAfter=4))
+    styles.add(ParagraphStyle(name="SectionHeading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=palette["ink"], spaceBefore=13, spaceAfter=6, keepWithNext=True))
+    styles.add(ParagraphStyle(name="SectionMarker", parent=styles["BodyText"], fontName="Helvetica-Bold", fontSize=8, leading=12, textColor=colors.white, alignment=TA_CENTER))
+    styles.add(ParagraphStyle(name="StatusValue", parent=styles["BodyText"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=palette["ink"], alignment=TA_CENTER))
+    styles.add(ParagraphStyle(name="FieldHeading", parent=styles["Heading3"], fontName="Helvetica-Bold", fontSize=9, leading=12, textColor=palette["ink"], spaceBefore=1, spaceAfter=3, keepWithNext=True))
+    styles.add(ParagraphStyle(name="ReportBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.5, leading=12, textColor=palette["text"], spaceAfter=2))
+    styles.add(ParagraphStyle(name="TableText", parent=styles["BodyText"], fontName="Helvetica", fontSize=7.5, leading=9.5, textColor=palette["text"]))
+    styles.add(ParagraphStyle(name="TableHeader", parent=styles["TableText"], fontName="Helvetica-Bold", textColor=palette["ink"], alignment=0))
+    styles.add(ParagraphStyle(name="TableTotal", parent=styles["TableText"], fontName="Helvetica-Bold", textColor=palette["ink"]))
+    styles.add(ParagraphStyle(name="TableTotalNumber", parent=styles["TableTotal"], alignment=TA_RIGHT))
+    styles.add(ParagraphStyle(name="TableNumber", parent=styles["TableText"], alignment=TA_RIGHT))
+    styles.add(ParagraphStyle(name="DeltaText", parent=styles["TableNumber"], fontName="Helvetica-Bold"))
     styles.add(ParagraphStyle(name="MatrixCell", parent=styles["TableText"], alignment=TA_CENTER, fontName="Helvetica-Bold"))
 
     def para(value, style="ReportBody"):
         return Paragraph(escape(safe_text(value)), styles[style])
 
+    def delta_para(value):
+        value = float(value or 0)
+        tone = "#be123c" if value > 0 else "#047857" if value < 0 else "#64748b"
+        text = f"{value:+.2f}" if value > 0 else f"{value:.2f}"
+        return Paragraph(f'<font color="{tone}">{escape(safe_text(text))}</font>', styles["DeltaText"])
+
+    def total_para(value):
+        return Paragraph(escape(safe_text(value)), styles["TableTotal"])
+
+    def number_para(value, total=False):
+        return Paragraph(escape(safe_text(value)), styles["TableTotalNumber" if total else "TableNumber"])
+
+    def section_heading(label):
+        heading = Table([[Paragraph("", styles["SectionMarker"]), Paragraph(escape(safe_text(label)), styles["SectionHeading"])]], colWidths=[3 * mm, usable_width - 3 * mm], hAlign="LEFT")
+        heading.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, 0), palette["indigo"]),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (0, 0), (0, 0), 0),
+            ("LEFTPADDING", (1, 0), (1, 0), 7), ("RIGHTPADDING", (1, 0), (1, 0), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        return heading
+
+    def info_card(label, value, width=None):
+        width = width or usable_width / 2 - 16 * mm
+        body = rich_text(value) if value else "<font color='#64748b'>—</font>"
+        return Table([[Paragraph(escape(safe_text(label)), styles["FieldHeading"])], [Paragraph(body, styles["ReportBody"])]], colWidths=[width], hAlign="LEFT")
     def on_page(canvas, doc):
         canvas.saveState()
         canvas.setStrokeColor(colors.HexColor("#e2e8f0"))
@@ -1202,56 +1498,165 @@ def export_flash_report_pdf(request, pk):
         canvas.drawRightString(page_width - right_margin, 9 * mm, f"{doc.page}")
         canvas.restoreState()
 
-    story = [
-        Paragraph(escape(safe_text(report.title)), styles["ReportTitle"]),
-        para(project.name, "ReportBody"),
-        Spacer(1, 4),
-    ]
     weather_labels = {"soleil": "Soleil", "nuage": "Nuage", "pluie": "Pluie", "orage": "Orage"}
-    trend_labels = {"improving": "Amélioration", "stable": "Stable", "degrading": "Dégradation"}
-    metadata = [
-        [para("Date", "FieldHeading"), para(report.report_date.strftime("%d/%m/%Y"))],
-        [para("Météo globale", "FieldHeading"), para(weather_labels.get(report.weather, report.weather))],
-        [para("Tendance", "FieldHeading"), para(trend_labels.get(report.trend, report.trend))],
-    ]
-    metadata_table = Table(metadata, colWidths=[35 * mm, usable_width - 35 * mm], hAlign="LEFT")
+    trend_labels = {"improving": "Am\u00e9lioration", "stable": "Stable", "degrading": "D\u00e9gradation"}
+
+    class WeatherIcon(Flowable):
+        def __init__(self, weather):
+            super().__init__()
+            self.weather = weather
+            self.width = 18 * mm
+            self.height = 18 * mm
+
+        def draw(self):
+            canvas = self.canv
+            stroke = "#f59e0b" if self.weather == "soleil" else "#0284c7" if self.weather == "pluie" else "#4f46e5" if self.weather == "orage" else "#64748b"
+            canvas.setStrokeColor(colors.HexColor(stroke))
+            canvas.setLineWidth(1.7)
+            canvas.setLineCap(1)
+            if self.weather == "soleil":
+                center_x, center_y, radius = 9 * mm, 9 * mm, 3 * mm
+                canvas.circle(center_x, center_y, radius, stroke=1, fill=0)
+                for angle in range(0, 360, 45):
+                    import math
+                    radians = math.radians(angle)
+                    canvas.line(center_x + 4.5 * mm * math.cos(radians), center_y + 4.5 * mm * math.sin(radians), center_x + 6.2 * mm * math.cos(radians), center_y + 6.2 * mm * math.sin(radians))
+                return
+            cloud = canvas.beginPath()
+            cloud.moveTo(3 * mm, 7 * mm)
+            cloud.curveTo(1 * mm, 7 * mm, 1 * mm, 10.5 * mm, 4 * mm, 10.5 * mm)
+            cloud.curveTo(4 * mm, 13 * mm, 7 * mm, 14 * mm, 9 * mm, 12 * mm)
+            cloud.curveTo(12 * mm, 14 * mm, 16 * mm, 12 * mm, 15 * mm, 9.5 * mm)
+            cloud.curveTo(15 * mm, 7.5 * mm, 13 * mm, 6 * mm, 11 * mm, 7 * mm)
+            cloud.curveTo(9 * mm, 3.5 * mm, 4 * mm, 4 * mm, 4 * mm, 7 * mm)
+            cloud.close()
+            canvas.drawPath(cloud, stroke=1, fill=0)
+            if self.weather in {"pluie", "orage"}:
+                for x in (5 * mm, 9 * mm, 13 * mm):
+                    canvas.line(x, 5 * mm, x - 1 * mm, 3 * mm)
+            if self.weather == "orage":
+                bolt = canvas.beginPath()
+                bolt.moveTo(10 * mm, 7 * mm)
+                bolt.lineTo(7.5 * mm, 4 * mm)
+                bolt.lineTo(9.5 * mm, 4 * mm)
+                bolt.lineTo(8 * mm, 1.5 * mm)
+                canvas.drawPath(bolt, stroke=1, fill=0)
+
+    class TrendChevron(Flowable):
+        def __init__(self, trend):
+            super().__init__()
+            self.trend = trend
+            self.width = 18 * mm
+            self.height = 18 * mm
+
+        def draw(self):
+            canvas = self.canv
+            canvas.setStrokeColor(colors.HexColor("#059669" if self.trend == "improving" else "#e11d48" if self.trend == "degrading" else "#64748b"))
+            canvas.setLineWidth(2.5)
+            canvas.setLineCap(1)
+            path = canvas.beginPath()
+            if self.trend == "improving":
+                path.moveTo(4 * mm, 6 * mm)
+                path.lineTo(9 * mm, 12 * mm)
+                path.lineTo(14 * mm, 6 * mm)
+            elif self.trend == "degrading":
+                path.moveTo(4 * mm, 12 * mm)
+                path.lineTo(9 * mm, 6 * mm)
+                path.lineTo(14 * mm, 12 * mm)
+            else:
+                path.moveTo(4 * mm, 9 * mm)
+                path.lineTo(14 * mm, 9 * mm)
+            canvas.drawPath(path, stroke=1, fill=0)
+
+    weather_card = Table([
+        [Paragraph("MÉTÉO", styles["FieldHeading"])],
+        [WeatherIcon(report.weather)],
+        [Paragraph(escape(safe_text(weather_labels.get(report.weather, report.weather))), styles["StatusValue"])],
+    ], colWidths=[38 * mm], hAlign="CENTER")
+    trend_card = Table([
+        [Paragraph("TENDANCE", styles["FieldHeading"])],
+        [TrendChevron(report.trend)],
+        [Paragraph(escape(safe_text(trend_labels.get(report.trend, report.trend))), styles["StatusValue"])],
+    ], colWidths=[44 * mm], hAlign="CENTER")
+    for status_card in (weather_card, trend_card):
+        status_card.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+        ]))
+    status_cards = Table([[weather_card, trend_card]], colWidths=[38 * mm, 44 * mm], hAlign="RIGHT")
+    status_cards.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), palette["soft"]),
+        ("BOX", (0, 0), (-1, -1), 0.6, palette["line"]),
+        ("INNERGRID", (0, 0), (-1, -1), 0.6, palette["line"]),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    title_block = Table([
+        [Paragraph(escape(safe_text(report.title)), styles["ReportTitle"])],
+        [Paragraph(escape(safe_text(f"{project.name} · {report.report_date:%d/%m/%Y}")), styles["ReportBody"])],
+    ], colWidths=[usable_width * .62], hAlign="LEFT")
+    header_block = Table([[title_block, status_cards]], colWidths=[usable_width * .64, usable_width * .36], hAlign="LEFT")
+    header_block.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    metadata = [[
+        info_card("Code projet", project.project_code or "—", usable_width / 3 - 10 * mm),
+        info_card("Chef de projet", project.project_manager or "—", usable_width / 3 - 10 * mm),
+        info_card("Directeur de projet", project.project_director or "—", usable_width / 3 - 10 * mm),
+    ]]
+    metadata_table = Table(metadata, colWidths=[usable_width / 3] * 3, hAlign="LEFT")
     metadata_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f1f5f9")),
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#e2e8f0")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+        ("BOX", (0, 0), (-1, -1), 0.5, palette["line"]),
+        ("INNERGRID", (0, 0), (-1, -1), 0.35, palette["line"]),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
-    story.extend([metadata_table, Paragraph("Synthèse globale", styles["SectionHeading"])])
+    story = [header_block, Spacer(1, 4), metadata_table, Spacer(1, 4), section_heading("Synth\\u00e8se globale")]
     global_fields = [
-        ("Messages clés", report.key_messages), ("Points d’attention", report.points_attention),
+        ("Messages cl\u00e9s", report.key_messages), ("Points d’attention", report.points_attention),
     ]
     project_fields = [
         ("Planning", report.planning), ("Scope", report.scope), ("Budget", report.budget),
-        ("Qualité", report.quality), ("Risques", report.risks_summary), ("Équipe", report.team),
-        ("Relation Client", report.client_relation), ("Décisions", report.decisions),
+        ("Qualit\u00e9", report.quality), ("Risques", report.risks_summary), ("\u00c9quipe", report.team),
+        ("Relation Client", report.client_relation), ("D\u00e9cisions", report.decisions),
     ]
-    for label, value in global_fields:
-        story.extend([Paragraph(escape(label), styles["FieldHeading"]), Paragraph(rich_text(value), styles["ReportBody"])])
-    story.append(Paragraph("Indicateurs clés du projet", styles["SectionHeading"]))
-    for label, value in project_fields:
-        story.extend([Paragraph(escape(label), styles["FieldHeading"]), Paragraph(rich_text(value), styles["ReportBody"])])
-
-    story.append(Paragraph("Matrice des risques", styles["SectionHeading"]))
+    global_cards = [info_card(label, value) for label, value in global_fields]
+    global_table = Table([global_cards], colWidths=[usable_width / 2] * 2, hAlign="LEFT")
+    global_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white), ("BOX", (0, 0), (-1, -1), 0.5, palette["line"]),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, palette["line"]), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.append(global_table)
+    story.append(section_heading("Indicateurs cl\u00e9s du projet"))
+    indicator_cards = [info_card(label, value) for label, value in project_fields]
+    indicator_rows = [indicator_cards[index:index + 2] for index in range(0, len(indicator_cards), 2)]
+    indicator_table = Table(indicator_rows, colWidths=[usable_width / 2] * 2, hAlign="LEFT")
+    indicator_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white), ("BOX", (0, 0), (-1, -1), 0.5, palette["line"]),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, palette["line"]), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.append(indicator_table)
+    story.append(section_heading("Matrice des risques"))
     impact_levels = [Risk.Impact.CRITICAL, Risk.Impact.HIGH, Risk.Impact.MODERATE, Risk.Impact.LOW]
     probability_levels = [Risk.Probability.LOW, Risk.Probability.MODERATE, Risk.Probability.HIGH, Risk.Probability.CRITICAL]
     impact_rank = {level: index for index, level in enumerate(impact_levels)}
     probability_rank = {level: index for index, level in enumerate(probability_levels)}
-    tone_colors = {
-        "emerald": colors.HexColor("#d1fae5"), "amber": colors.HexColor("#fef3c7"),
-        "orange": colors.HexColor("#ffedd5"), "rose": colors.HexColor("#ffe4e6"),
-    }
+    tone_colors = {"emerald": palette["emerald"], "amber": palette["amber"], "orange": palette["orange"], "rose": palette["rose"]}
     matrix_data = [[para("Impact / Probabilité", "TableHeader")] + [para(safe_text(level), "TableHeader") for level in probability_levels]]
     matrix_styles = [
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#5b3ab3")),
-        ("BACKGROUND", (0, 1), (0, -1), colors.HexColor("#f1f5f9")),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+        ("BACKGROUND", (0, 0), (-1, 0), palette["soft"]),
+        ("BACKGROUND", (0, 1), (0, -1), palette["soft"]),
+        ("GRID", (0, 0), (-1, -1), 0.5, palette["line"]),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ALIGN", (1, 0), (-1, -1), "CENTER"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
@@ -1271,28 +1676,92 @@ def export_flash_report_pdf(request, pk):
     story.append(matrix_table)
     story.append(para("Les références affichées dans la matrice correspondent aux risques du projet."))
 
-    def report_table(title, headers, rows, col_widths, empty_text):
-        story.append(Paragraph(title, styles["SectionHeading"]))
+    def report_table(title, headers, rows, col_widths, empty_text, total_row=None, cell_tones=None):
+        story.append(section_heading(title))
         data = [[Paragraph(escape(safe_text(label)), styles["TableHeader"]) for label in headers]]
         data.extend(rows)
         if not rows:
             data.append([Paragraph(escape(safe_text(empty_text)), styles["TableText"])] + [""] * (len(headers) - 1))
+        if total_row:
+            data.append(total_row)
         table = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
         table_style = [
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#5b3ab3")),
+            ("BACKGROUND", (0, 0), (-1, 0), palette["soft"]),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#e2e8f0")),
+            ("GRID", (0, 0), (-1, -1), 0.4, palette["line"]),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
             ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
             ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ]
+        if total_row:
+            total_index = len(data) - 1
+            table_style.extend([("BACKGROUND", (0, total_index), (-1, total_index), palette["soft"]), ("LINEABOVE", (0, total_index), (-1, total_index), 0.8, palette["indigo"])])
+        for row_index, column_index, tone in cell_tones or []:
+            table_style.append(("BACKGROUND", (column_index, row_index + 1), (column_index, row_index + 1), tone))
         if not rows:
             table_style.append(("SPAN", (0, 1), (-1, 1)))
         table.setStyle(TableStyle(table_style))
         story.append(table)
 
+    for snapshot_data in jira_data["snapshots"]:
+        if not snapshot_data["show_parent"] and not snapshot_data["show_label"]:
+            continue
+        story.append(section_heading(f"Consolidation Jira · {snapshot_data['snapshot'].name}"))
+        if snapshot_data["show_parent"]:
+            parent_rows = []
+            for group in snapshot_data["parent_groups"]:
+                parent_rows.append([
+                    para(group.get("key", ""), "TableText"), para(group.get("summary", ""), "TableText"),
+                    number_para(f'{group.get("actual_days", 0):.2f}'), number_para(f'{group.get("original_estimate_days", 0):.2f}'),
+                    number_para(f'{group.get("remaining_estimate_days", 0):.2f}'), number_para(f'{group.get("landing_days", 0):.2f}'),
+                    delta_para(group.get("delta_days", 0)),
+                ])
+            parent_totals = snapshot_data["parent_totals"]
+            parent_total_row = [total_para("Total"), total_para(""), number_para(f'{parent_totals["actual_days"]:.2f}', True), number_para(f'{parent_totals["original_estimate_days"]:.2f}', True), number_para(f'{parent_totals["remaining_estimate_days"]:.2f}', True), number_para(f'{parent_totals["landing_days"]:.2f}', True), delta_para(parent_totals["delta_days"])]
+            report_table("Par issue parente", ["Issue", "R\u00e9sum\u00e9", "R\u00e9el (j)", "Original (j)", "Reste (j)", "Atterrissage (j)", "Delta Original (j)"], parent_rows, [24*mm, 65*mm, 24*mm, 28*mm, 24*mm, 29*mm, usable_width-194*mm], "Aucune donn\u00e9e Jira.", total_row=parent_total_row)
+        if snapshot_data["show_label"]:
+            label_rows = []
+            for row in snapshot_data["label_groups"]:
+                cells = [para(row["label"], "TableText")]
+                if snapshot_data["show_sold"]:
+                    cells.append(number_para(f'{float(row["sold_days"]):.2f}') if row["sold_days"] not in (None, "") else para("—", "TableText"))
+                cells.extend([
+                    number_para(f'{row["original_estimate_days"]:.2f}'), number_para(f'{row["actual_days"]:.2f}'),
+                    number_para(f'{row["remaining_estimate_days"]:.2f}'), number_para(f'{row["landing_days"]:.2f}'),
+                    delta_para(row["delta_days"]),
+                ])
+                if snapshot_data["show_sold"]:
+                    cells.append(delta_para(row["delta_sold_days"]) if row.get("sold_days") not in (None, "") else para("—", "TableText"))
+                label_rows.append(cells)
+            label_totals = snapshot_data["label_totals"]
+            label_total_row = [total_para("Total du snapshot")]
+            if snapshot_data["show_sold"]:
+                label_total_row.append(number_para(f'{snapshot_data["sold_total"]:.2f}', True))
+            label_total_row.extend([
+                number_para(f'{label_totals["original_estimate_days"]:.2f}', True), number_para(f'{label_totals["actual_days"]:.2f}', True),
+                number_para(f'{label_totals["remaining_estimate_days"]:.2f}', True), number_para(f'{label_totals["landing_days"]:.2f}', True),
+                delta_para(label_totals["delta_days"]),
+            ])
+            if snapshot_data["show_sold"]:
+                label_total_row.append(delta_para(snapshot_data["delta_sold_total"]))
+            label_headers = ["Label"]
+            numeric_widths = []
+            if snapshot_data["show_sold"]:
+                label_headers.append("Vendu (j)")
+                numeric_widths.append(27 * mm)
+            label_headers.extend(["Original (j)", "R\u00e9el (j)", "Reste (j)", "Atterrissage (j)", "Delta Original (j)"])
+            numeric_widths.extend([27 * mm, 27 * mm, 25 * mm, 30 * mm, 32 * mm])
+            if snapshot_data["show_sold"]:
+                label_headers.append("Delta Vendu (j)")
+                numeric_widths.append(32 * mm)
+            label_widths = [usable_width - sum(numeric_widths)] + numeric_widths
+            report_table("Par label", label_headers, label_rows, label_widths, "Aucun label.", total_row=label_total_row)
     risk_rows = []
-    for risk in risks:
+    risk_cell_tones = []
+    probability_tones = {Risk.Probability.CRITICAL: palette["rose"], Risk.Probability.HIGH: palette["orange"], Risk.Probability.MODERATE: palette["amber"], Risk.Probability.LOW: palette["emerald"]}
+    impact_tones = {Risk.Impact.CRITICAL: palette["rose"], Risk.Impact.HIGH: palette["orange"], Risk.Impact.MODERATE: palette["amber"], Risk.Impact.LOW: palette["emerald"]}
+    trend_tones = {Risk.Trend.IMPROVING: palette["emerald"], Risk.Trend.STABLE: palette["soft"], Risk.Trend.DEGRADING: palette["rose"]}
+    for risk_index, risk in enumerate(risks):
         last_comment = next(iter(risk.comments.all()), None)
         comment_text = f"{last_comment.date:%d/%m/%Y} · {last_comment.text}" if last_comment else "—"
         risk_rows.append([
@@ -1302,11 +1771,16 @@ def export_flash_report_pdf(request, pk):
             para(risk.updated_on.strftime("%d/%m/%Y") if risk.updated_on else "—", "TableText"),
             para(comment_text, "TableText"),
         ])
+        risk_cell_tones.extend([
+            (risk_index, 2, probability_tones.get(risk.probability, colors.white)),
+            (risk_index, 3, impact_tones.get(risk.impact, colors.white)),
+            (risk_index, 5, trend_tones.get(risk.trend, colors.white)),
+        ])
     risk_widths = [15, 58, 28, 24, 23, 30, 27, usable_width / mm - 205]
     report_table(
         "Liste détaillée des risques",
         ["Réf.", "Risque", "Probabilité", "Impact", "Ouvert le", "Tendance", "Mis à jour", "Dernier commentaire"],
-        risk_rows, [width * mm for width in risk_widths], "Aucun risque enregistré pour ce projet.",
+        risk_rows, [width * mm for width in risk_widths], "Aucun risque enregistré pour ce projet.", cell_tones=risk_cell_tones,
     )
 
     remediation_rows = []
@@ -1334,6 +1808,95 @@ def export_flash_report_pdf(request, pk):
     response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="Flash-report-{slugify(project.name) or "projet"}-{slugify(report.title) or report.pk}.pdf"'
     return response
+
+
+def flash_report_jira_data(report):
+    def totals(rows):
+        return {key: sum(row.get(key, 0) for row in rows) for key in ("actual_days", "original_estimate_days", "remaining_estimate_days", "landing_days", "delta_days")}
+    snapshots = []
+    for snapshot in report.jira_snapshots.filter(project_id=report.project_id):
+        data = snapshot.data or {}
+        groups = data.get("result_groups", [])
+        sold_values = data.get("label_sold_days", {})
+        labels = {}
+        for group in groups:
+            for label in group.get("labels") or ["Sans label"]:
+                row = labels.setdefault(label, {"label": label, "actual_days": 0, "original_estimate_days": 0, "remaining_estimate_days": 0, "landing_days": 0, "delta_days": 0})
+                for key in ("actual_days", "original_estimate_days", "remaining_estimate_days", "landing_days", "delta_days"):
+                    row[key] += group.get(key, 0)
+        for label, row in labels.items():
+            row["sold_days"] = sold_values.get(label, "")
+            try:
+                row["delta_sold_days"] = row["landing_days"] - float(row["sold_days"]) if row["sold_days"] not in (None, "") else None
+            except (TypeError, ValueError):
+                row["delta_sold_days"] = None
+        has_sold_values = any(value not in (None, "") for value in sold_values.values())
+        try:
+            sold_total = sum(float(value) for value in sold_values.values() if value not in (None, ""))
+        except (TypeError, ValueError):
+            sold_total = 0
+        show_parent = report.jira_consolidation in {FlashReport.JiraConsolidation.PARENT, FlashReport.JiraConsolidation.BOTH}
+        show_label = report.jira_consolidation in {FlashReport.JiraConsolidation.LABEL, FlashReport.JiraConsolidation.BOTH}
+        snapshots.append({
+            "snapshot": snapshot,
+            "show_parent": show_parent,
+            "show_label": show_label,
+            "show_sold": has_sold_values and show_label,
+            "parent_groups": groups,
+            "label_groups": sorted(labels.values(), key=lambda row: row["label"].casefold()),
+            "parent_totals": totals(groups),
+            "label_totals": totals(groups),
+            "sold_total": sold_total,
+            "delta_sold_total": totals(groups)["landing_days"] - sold_total,
+        })
+    return {
+        "snapshots": snapshots,
+    }
+
+
+def export_flash_report_html(request, pk, preview=False):
+    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots"), pk=pk)
+    risks = list(report.project.risks.prefetch_related("comments").all())
+    impact_levels = [Risk.Impact.CRITICAL, Risk.Impact.HIGH, Risk.Impact.MODERATE, Risk.Impact.LOW]
+    probability_levels = [Risk.Probability.LOW, Risk.Probability.MODERATE, Risk.Probability.HIGH, Risk.Probability.CRITICAL]
+    impact_rank = {level: index for index, level in enumerate(impact_levels)}
+    probability_rank = {level: index for index, level in enumerate(probability_levels)}
+    matrix_rows = []
+    for impact in impact_levels:
+        cells = []
+        for probability in probability_levels:
+            score = (3 - impact_rank[impact]) + probability_rank[probability]
+            tone = "emerald" if score <= 1 else "amber" if score <= 3 else "orange" if score <= 5 else "rose"
+            cells.append({"probability": probability, "tone": tone, "risks": [risk for risk in risks if risk.impact == impact and risk.probability == probability]})
+        matrix_rows.append({"impact": impact, "cells": cells})
+    probability_tones = {Risk.Probability.CRITICAL: "rose", Risk.Probability.HIGH: "orange", Risk.Probability.MODERATE: "amber", Risk.Probability.LOW: "emerald"}
+    impact_tones = {Risk.Impact.CRITICAL: "rose", Risk.Impact.HIGH: "orange", Risk.Impact.MODERATE: "amber", Risk.Impact.LOW: "emerald"}
+    trend_tones = {Risk.Trend.IMPROVING: "emerald", Risk.Trend.STABLE: "slate", Risk.Trend.DEGRADING: "rose"}
+    for risk in risks:
+        risk.probability_tone = probability_tones.get(risk.probability, "slate")
+        risk.impact_tone = impact_tones.get(risk.impact, "slate")
+        risk.trend_tone = trend_tones.get(risk.trend, "slate")
+    remediation_actions = report.project.entries.filter(kind=Entry.Kind.ACTION, risks__project=report.project).distinct().prefetch_related("risks").order_by("due_date", "reference")
+    response = render(request, "actions/flash_report_export.html", {
+        "report": report, "project": report.project, "risks": risks,
+        "probability_levels": probability_levels, "matrix_rows": matrix_rows,
+        "remediation_actions": remediation_actions, "jira_data": flash_report_jira_data(report),
+        "preview_mode": preview,
+        "project_fields": [
+            ("planning", "Planning", report.planning), ("scope", "Scope", report.scope), ("budget", "Budget", report.budget),
+            ("quality", "Qualité", report.quality), ("risks", "Risques", report.risks_summary), ("team", "Équipe", report.team),
+            ("client", "Relation Client", report.client_relation), ("decisions", "Décisions", report.decisions),
+        ],
+    })
+    if preview:
+        response["Content-Disposition"] = "inline"
+    else:
+        response["Content-Disposition"] = f'attachment; filename="Flash-report-{slugify(report.project.name) or "projet"}-{slugify(report.title) or report.pk}.html"'
+    return response
+
+
+def preview_flash_report_html(request, pk):
+    return export_flash_report_html(request, pk, preview=True)
 
 
 def create_risk(request, project_id):

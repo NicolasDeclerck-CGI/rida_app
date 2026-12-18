@@ -352,6 +352,11 @@ class RiskComment(models.Model):
 
 
 class FlashReport(models.Model):
+    class JiraConsolidation(models.TextChoices):
+        NONE = "none", "Aucune"
+        PARENT = "parent", "Par issue parente"
+        LABEL = "label", "Par label"
+        BOTH = "both", "Par issue parente et par label"
     class Weather(models.TextChoices):
         SUN = "soleil", "☀️ Soleil"
         CLOUD = "nuage", "☁️ Nuage"
@@ -364,6 +369,8 @@ class FlashReport(models.Model):
         DEGRADING = "degrading", "⌄ Dégradation"
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="flash_reports", verbose_name="Projet")
+    jira_snapshots = models.ManyToManyField("JiraExportSnapshot", blank=True, related_name="flash_reports", verbose_name="Snapshots Jira")
+    jira_consolidation = models.CharField("Consolidation Jira affichée", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.NONE)
     title = models.CharField("Titre", max_length=200)
     report_date = models.DateField("Date", default=timezone.localdate)
     weather = models.CharField("Météo globale", max_length=12, choices=Weather.choices, default=Weather.SUN)
@@ -398,6 +405,46 @@ class FlashReport(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ProjectPhase(models.Model):
+    class Status(models.TextChoices):
+        STARTING = "starting", "A débuter"
+        DOING = "doing", "En cours"
+        DONE = "done", "Terminée"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="phases", verbose_name="Projet")
+    name = models.CharField("Nom", max_length=180)
+    start_date = models.DateField("Date de début")
+    end_date = models.DateField("Date de fin")
+    status = models.CharField("Statut", max_length=10, choices=Status.choices, default=Status.STARTING)
+
+    class Meta:
+        ordering = ["start_date", "id"]
+        verbose_name = "phase"
+        verbose_name_plural = "phases"
+
+    def __str__(self):
+        return self.name
+
+
+class ProjectMilestone(models.Model):
+    class Status(models.TextChoices):
+        UPCOMING = "upcoming", "A venir"
+        VALIDATED = "validated", "Validé"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="milestones", verbose_name="Projet")
+    name = models.CharField("Nom", max_length=180)
+    due_date = models.DateField("Échéance")
+    status = models.CharField("Statut", max_length=10, choices=Status.choices, default=Status.UPCOMING)
+
+    class Meta:
+        ordering = ["due_date", "id"]
+        verbose_name = "jalon"
+        verbose_name_plural = "jalons"
+
+    def __str__(self):
+        return self.name
 
 
 class Meeting(models.Model):

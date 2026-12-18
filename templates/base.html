@@ -41,6 +41,7 @@
         <a href="{% url 'index' %}" class="flex items-center gap-3"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent text-white shadow-sm">R</span><span>Projets</span></a>
         {% if selected_project %}<span class="text-slate-300">/</span><a href="{% url 'project_home' selected_project.pk %}" class="hover:text-accent">{{ selected_project.name }}</a>{% endif %}
         {% if active_module == "rida" %}<span class="text-slate-300">/</span><a href="{% url 'rida_index' selected_project.pk %}" class="hover:text-accent">RIDA</a>{% endif %}
+        {% if active_module == "planning" %}<span class="text-slate-300">/</span><a href="{% url 'project_planning' selected_project.pk %}" class="hover:text-accent">Planning</a>{% endif %}
         {% if active_module == "risks" %}<span class="text-slate-300">/</span><a href="{% url 'risk_index' selected_project.pk %}" class="hover:text-accent">Risques</a>{% endif %}
         {% if active_module == "flash_reports" %}<span class="text-slate-300">/</span><a href="{% url 'flash_report_index' selected_project.pk %}" class="hover:text-accent">Flash reports</a>{% endif %}
         {% if active_module == "meetings" %}<span class="text-slate-300">/</span><a href="{% url 'meeting_index' selected_project.pk %}" class="hover:text-accent">Meetings</a>{% endif %}

@@ -8,18 +8,23 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 
 - `rida_project/settings.py` : configuration Django, SQLite (`db.sqlite3`), langue française, fuseau `Europe/Paris`, templates et middleware.
 - `rida_project/urls.py` : inclut les routes de l’application à la racine.
-- `actions/models.py` : modèles métier (`Project`, `Entry`, `Risk`, `FlashReport`, `TodoTask`, `Meeting`, `UsefulLink`) et modèles Jira (`JiraFilter`, `JiraParticipantCoefficient`, `JiraExportSnapshot`), avec la logique liée aux dates, références, périodicité et historique.
+- `actions/models.py` : modèles métier (`Project`, `Entry`, `Risk`, `FlashReport`, `TodoTask`, `Meeting`, `UsefulLink`, `ProjectPhase`, `ProjectMilestone`) et modèles Jira (`JiraFilter`, `JiraParticipantCoefficient`, `JiraExportSnapshot`), avec la logique liée aux dates, références, périodicité et historique.
 - `actions/forms.py` : formulaires Django et filtrage des choix par projet.
 - `actions/views.py` et `actions/urls.py` : vues et routes. Les vues des actions HTMX renvoient des fragments sous `templates/actions/partials/`.
 - `actions/context_processors.py` : données de navigation globale, dont les projets et les liens utiles transverses.
 - `actions/richtext.py` : nettoyage du HTML riche avant stockage.
+- Le Gantt du planning est rendu par Plotly dans `actions/views.py`; ses barres de phase doivent utiliser l’axe de dates du graphique et ses jalons la date d’échéance, sans recalcul de positions CSS. Le graphique suit les changements de largeur du panneau et indique la date courante lorsqu’elle appartient à la période affichée.
 - `actions/jira.py` : client Jira REST v2, authentification Bearer via `JIRA_API_TOKEN`, pagination des tickets/worklogs et regroupement par parent.
 - `templates/base.html` : mise en page partagée, navigation latérale, navigation mobile et fil d’Ariane.
 - `templates/actions/` : pages des modules; `templates/actions/partials/` : fragments HTMX réutilisables.
-- `actions/migrations/` : historique de schéma; la dernière migration présente est `0025_jiraexportsnapshot.py`.
+- `actions/migrations/` : historique de schéma; la dernière migration présente est `0028_project_planning.py`.
 - `actions/management/commands/` et les JSON associés : chargement des jeux de données eQuest, SLS et Sofinther.
 
 ## Conventions métier
+
+- Le planning est rattaché à un projet. Une phase a un nom, des dates de début et de fin, et un statut; un jalon a un nom, une échéance et un statut. Conserver la validation qui impose une fin de phase égale ou postérieure à son début et synchroniser la liste avec le Gantt Plotly.
+- Sur la page Planning, garder la liste et le Gantt côte à côte sur grand écran avec un séparateur redimensionnable; conserver sa largeur par projet dans le stockage local du navigateur et empiler les panneaux sur mobile.
+- Sur la page Planning, enregistrer les changements de champ automatiquement avec un retour d’état sans rechargement; garder la suppression explicite avec un bouton corbeille accessible. Après une mise à jour, actualiser la figure Plotly depuis la réponse serveur.
 
 - Les dates affichées et les dates du jour doivent suivre `Europe/Paris` et les helpers Django (`timezone.localdate()`), pas une date codée en dur.
 - Les références RIDA et risques sont uniques par projet. Ne pas supposer qu’une référence est unique sur toute la base.
@@ -34,6 +39,15 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Garder les exports cohérents avec les contenus visibles et les règles métier : Excel via openpyxl, PDF via ReportLab, et exports PNG côté navigateur lorsqu’ils existent.
 - Les filtres Jira sont propres à un projet et leur ID est unique dans ce projet. Les coefficients Jira sont globaux à l’application et exprimés en heures par jour; pour le réel, utiliser le coefficient du participant ou 8 h/j par défaut. Convertir Original Estimate et Remaining Estimate avec 8 h/j, calculer l’atterrissage = réel + restant, et le delta = atterrissage − Original Estimate.
 - Un snapshot Jira est rattaché à un projet, porte un nom et conserve les données et conversions au moment de l’export. Son affichage ne relance pas Jira; il peut être renommé ou supprimé depuis le bloc d’export.
+- Un flash report peut référencer plusieurs snapshots Jira du même projet et sélectionner l’affichage par issue parente, par label, les deux ou aucune consolidation. Les exports HTML et PDF reprennent cette sélection pour chaque snapshot à partir des données figées; ils ne relancent pas Jira.
+- Les valeurs manuelles « Vendu » sont enregistrées dans les données du snapshot Jira, par label et en jours. Dans l’export HTML du flash report, si au moins une valeur existe, afficher Vendu en première colonne puis conserver Original Estimate; sinon ne pas afficher Vendu.
+- Dans les consolidations Jira par label, conserver le delta par rapport à Original Estimate et afficher aussi le delta par rapport à Vendu lorsqu’une valeur Vendu existe; calculer ce second delta comme atterrissage moins Vendu.
+- L’export HTML des flash reports inclut des icônes SVG pour les indicateurs, la matrice des risques et des badges colorés pour probabilité, impact et tendance. Dans les consolidations Jira, aligner les nombres à droite, colorer le delta et afficher les totaux.
+- Garder les exports PDF cohérents avec le style HTML du flash report : en-tête projet, cartes d’indicateurs sur deux colonnes, palette slate/indigo, matrice et consolidations Jira avec totaux et deltas.
+- Dans les exports flash report, garder météo et tendance visibles en haut à droite; dessiner les flèches de tendance en SVG HTML et en tracés vectoriels PDF (chevron bas pour une dégradation).
+- Garder les pictogrammes météo et tendance de grande taille, centrés, et placer leur libellé sous l’icône dans les exports PDF et HTML.
+- La prévisualisation HTML d’un flash report doit rendre le même contenu que le téléchargement, avec des actions de retour à l’édition et de téléchargement visibles uniquement dans l’aperçu.
+- Le formulaire flash report sauvegarde automatiquement après une courte pause; pour un nouveau rapport, la première sauvegarde asynchrone le crée et les suivantes le mettent à jour. Garder l’enregistrement manuel comme solution de repli et afficher l’état/les erreurs de sauvegarde.
 
 ## Interface et interactions
 
@@ -44,6 +58,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Pour les mises à jour HTMX, réutiliser ou créer des fragments sous `templates/actions/partials/`; maintenir les cibles, identifiants DOM et réponses serveur ensemble.
 - Les listes d’éléments associables dans les meetings utilisent des cases à cocher avec titre et échéance. Les meetings transverses doivent indiquer le projet de chaque item.
 - Les commentaires d’actions RIDA depuis un meeting utilisent des vues HTMX dédiées, un panneau modal et un fragment de bouton avec compteur/pastille; garder les identifiants DOM et les réponses OOB synchronisés.
+- En mode liste, les meetings projet et transverses sont répartis entre passé, aujourd’hui et à venir; les blocs passé et à venir sont repliés par défaut. Conserver le regroupement par projet dans la liste transverse.
 - Les invitations Outlook des meetings sont générées en `.ics` avec le projet préfixé au titre, « Ordre du jour : » en gras, les ToDo et actions RIDA associées en liste à puces (sans libellé de catégorie ni référence RIDA), puis les notes après un saut de ligne. Sans durée de meeting dans le modèle, utiliser une durée d’une heure.
 - Les icônes de boutons utilisent des SVG Heroicons inline, avec un libellé accessible (`aria-label` ou `title`).
 - Les messages de confirmation utilisent le système de messages Django et le toast partagé dans `base.html`.
