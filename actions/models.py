@@ -205,6 +205,11 @@ class Entry(models.Model):
         DOING = "En cours", "En cours"
         DONE = "Terminé", "Terminé"
 
+    class Priority(models.TextChoices):
+        CRITICAL = "Critique", "Critique"
+        HIGH = "Haute", "Haute"
+        LOW = "Faible", "Faible"
+
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="entries", verbose_name="Projet")
     reference = models.CharField("Référence", max_length=12, blank=True)
     theme = models.CharField("Thématique", max_length=120, blank=True)
@@ -214,6 +219,7 @@ class Entry(models.Model):
     created_at = models.DateField("Créé le", null=True, blank=True)
     due_date = models.DateField("Échéance", null=True, blank=True)
     status = models.CharField("Statut", max_length=20, choices=Status.choices, blank=True, default=Status.TODO)
+    priority = models.CharField("Priorité", max_length=10, choices=Priority.choices, default=Priority.LOW)
     closed_at = models.DateField("Fermé le", null=True, blank=True)
     risks = models.ManyToManyField("Risk", related_name="actions", blank=True, verbose_name="Risques associés")
 
@@ -227,6 +233,7 @@ class Entry(models.Model):
         if self.kind != self.Kind.ACTION:
             self.status = ""
             self.closed_at = None
+            self.priority = ""
         else:
             if self._state.adding and self.created_at is None:
                 self.created_at = timezone.localdate()
@@ -369,6 +376,7 @@ class FlashReport(models.Model):
         DEGRADING = "degrading", "⌄ Dégradation"
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="flash_reports", verbose_name="Projet")
+    created_at = models.DateTimeField("Créé le", auto_now_add=True)
     jira_snapshots = models.ManyToManyField("JiraExportSnapshot", blank=True, related_name="flash_reports", verbose_name="Snapshots Jira")
     jira_consolidation = models.CharField("Consolidation Jira affichée", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.NONE)
     title = models.CharField("Titre", max_length=200)
@@ -445,6 +453,50 @@ class ProjectMilestone(models.Model):
 
     def __str__(self):
         return self.name
+
+class DeliverableLot(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="deliverable_lots", verbose_name="Projet")
+    name = models.CharField("Nom du lot", max_length=180)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "lot de livrables"
+        verbose_name_plural = "lots de livrables"
+
+    def __str__(self):
+        return self.name
+
+
+class Deliverable(models.Model):
+    class Status(models.TextChoices):
+        STARTING = "starting", "A démarrer"
+        DOING = "doing", "En cours"
+        VALIDATION = "validation", "En validation"
+        DELIVERED = "delivered", "Livré"
+
+    lot = models.ForeignKey(DeliverableLot, on_delete=models.CASCADE, related_name="deliverables", verbose_name="Lot")
+    name = models.CharField("Nom", max_length=240)
+    validation_target_date = models.DateField("Validation cible", null=True, blank=True)
+    validation_estimated_date = models.DateField("Validation estimée", null=True, blank=True)
+    validation_actual_date = models.DateField("Validation réelle", null=True, blank=True)
+    delivery_target_date = models.DateField("Livraison cible", null=True, blank=True)
+    delivery_estimated_date = models.DateField("Livraison estimée", null=True, blank=True)
+    delivery_actual_date = models.DateField("Livraison réelle", null=True, blank=True)
+    status = models.CharField("Statut", max_length=12, choices=Status.choices, default=Status.STARTING)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "livrable"
+        verbose_name_plural = "livrables"
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            self.validation_estimated_date = self.validation_target_date
+            self.delivery_estimated_date = self.delivery_target_date
+        super().save(*args, **kwargs)
 
 
 class Meeting(models.Model):

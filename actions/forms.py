@@ -2,14 +2,14 @@ from django import forms
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from .models import Client, Comment, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+from .models import Client, Comment, Deliverable, DeliverableLot, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
 
 class EntryForm(forms.ModelForm):
     class Meta:
         model = Entry
-        fields = ["project", "theme", "kind", "measure", "owner", "status", "created_at", "due_date", "closed_at", "risks"]
+        fields = ["project", "theme", "kind", "measure", "owner", "priority", "status", "created_at", "due_date", "closed_at", "risks"]
         widgets = {
             "measure": forms.Textarea(attrs={"rows": 4}),
             "created_at": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -25,6 +25,8 @@ class EntryForm(forms.ModelForm):
             field.widget.attrs["class"] = "field"
         self.fields["measure"].required = True
         self.fields["status"].required = True
+        self.fields["priority"].required = False
+        self.fields["priority"].choices = [("", "—")] + list(Entry.Priority.choices)
         self.fields["project"].queryset = Project.objects.all()
         self.fields["project"].empty_label = "Choisir un projet"
         self.fields["project"].widget.attrs["class"] = "field"
@@ -85,6 +87,46 @@ class ProjectMilestoneForm(forms.ModelForm):
             "due_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
             "status": forms.Select(attrs={"class": "field"}),
         }
+
+
+class DeliverableLotForm(forms.ModelForm):
+    class Meta:
+        model = DeliverableLot
+        fields = ["name"]
+        widgets = {"name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom du lot"})}
+
+
+class DeliverableForm(forms.ModelForm):
+    class Meta:
+        model = Deliverable
+        fields = ["name", "validation_target_date", "validation_estimated_date", "delivery_target_date", "delivery_estimated_date", "status"]
+        widgets = {field: forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d") for field in ["validation_target_date", "validation_estimated_date", "delivery_target_date", "delivery_estimated_date"]}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field"
+        if self.instance.status != Deliverable.Status.DELIVERED:
+            self.fields["status"].choices = [choice for choice in self.fields["status"].choices if choice[0] != Deliverable.Status.DELIVERED]
+
+
+class DeliverableDeliveryForm(forms.Form):
+    delivery_actual_date = forms.DateField(
+        label="Date de livraison réelle",
+        widget=forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+    )
+
+
+class DeliverableCreateForm(forms.ModelForm):
+    class Meta:
+        model = Deliverable
+        fields = ["name", "validation_target_date", "delivery_target_date"]
+        widgets = {field: forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d") for field in ["validation_target_date", "delivery_target_date"]}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "field"
 
 
 class ClientForm(forms.ModelForm):

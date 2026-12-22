@@ -17,7 +17,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - `actions/jira.py` : client Jira REST v2, authentification Bearer via `JIRA_API_TOKEN`, pagination des tickets/worklogs et regroupement par parent.
 - `templates/base.html` : mise en page partagée, navigation latérale, navigation mobile et fil d’Ariane.
 - `templates/actions/` : pages des modules; `templates/actions/partials/` : fragments HTMX réutilisables.
-- `actions/migrations/` : historique de schéma; la dernière migration présente est `0028_project_planning.py`.
+- `actions/migrations/` : historique de schéma; les migrations les plus récentes ajoutent notamment le planning et les livrables (`0031_deliverables.py`, `0032_deliverable_status.py`).
 - `actions/management/commands/` et les JSON associés : chargement des jeux de données eQuest, SLS et Sofinther.
 
 ## Conventions métier
@@ -25,11 +25,16 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Le planning est rattaché à un projet. Une phase a un nom, des dates de début et de fin, et un statut; un jalon a un nom, une échéance et un statut. Conserver la validation qui impose une fin de phase égale ou postérieure à son début et synchroniser la liste avec le Gantt Plotly.
 - Sur la page Planning, garder la liste et le Gantt côte à côte sur grand écran avec un séparateur redimensionnable; conserver sa largeur par projet dans le stockage local du navigateur et empiler les panneaux sur mobile.
 - Sur la page Planning, enregistrer les changements de champ automatiquement avec un retour d’état sans rechargement; garder la suppression explicite avec un bouton corbeille accessible. Après une mise à jour, actualiser la figure Plotly depuis la réponse serveur.
+- La section Livrables est rattachée à un projet. À la création, un livrable demande uniquement son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées depuis les dates cibles. La livraison réelle est saisie depuis la modale « Livrer », qui passe le statut à Livré. Afficher les livrables dans des onglets par lot; dans chaque onglet, masquer les tableaux de statut vides.
 
 - Les dates affichées et les dates du jour doivent suivre `Europe/Paris` et les helpers Django (`timezone.localdate()`), pas une date codée en dur.
 - Les références RIDA et risques sont uniques par projet. Ne pas supposer qu’une référence est unique sur toute la base.
+- Les Actions RIDA ont une priorité Critique, Haute ou Faible (Faible par défaut); Décisions et Informations n’en portent pas.
+- Le tableau RIDA permet un tri par échéance croissante/décroissante et par priorité dans l’ordre métier Critique, Haute, Faible; le tri se combine aux filtres et à la recherche.
+- Dans le tableau RIDA, afficher les priorités sous forme de badges colorés (Critique rouge, Haute ambre, Faible gris).
 - Les entrées RIDA ont les types Action, Décision et Information. Les meetings peuvent associer uniquement des Actions non terminées; respecter cette règle dans les formulaires, la sélection affichée et la validation serveur.
 - Les ToDo peuvent être liées à un projet ou transverses. Une occurrence périodique terminée crée la prochaine occurrence depuis la logique du modèle `TodoTask`.
+- L’écran ToDo transverse permet un tri par date prévue croissante ou décroissante. Préserver ce tri lorsqu’une ligne est créée ou mise à jour en HTMX.
 - Le panel ToDo de l’accueil projet permet la création, la modification en place et le passage au statut terminé avec HTMX; garder ses fragments dédiés synchronisés avec les vues ToDo partagées.
 - Les meetings peuvent être liés à un projet ou transverses (`Meeting.project` nullable). Un meeting transverse propose les ToDo non terminées et les Actions RIDA ouvertes de tous les projets.
 - La sélection de ToDo disponibles pour un meeting exclut les tâches terminées. Les ToDo terminées déjà associées restent visibles et peuvent être désassociées sans apparaître dans les choix disponibles.
@@ -37,6 +42,8 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - La date de mise à jour du risque est gérée par le modèle, elle n’est pas éditable dans les formulaires. L’historique suit impact, probabilité et tendance.
 - Les champs de texte riche doivent être nettoyés à l’enregistrement avec `sanitize_rich_text`.
 - Garder les exports cohérents avec les contenus visibles et les règles métier : Excel via openpyxl, PDF via ReportLab, et exports PNG côté navigateur lorsqu’ils existent.
+- Le nom de fichier de l’export HTML d’un flash report suit `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, en utilisant la date du rapport.
+- Les flash reports possèdent une date de création; la liste transverse peut les filtrer par projet et date.
 - Les filtres Jira sont propres à un projet et leur ID est unique dans ce projet. Les coefficients Jira sont globaux à l’application et exprimés en heures par jour; pour le réel, utiliser le coefficient du participant ou 8 h/j par défaut. Convertir Original Estimate et Remaining Estimate avec 8 h/j, calculer l’atterrissage = réel + restant, et le delta = atterrissage − Original Estimate.
 - Un snapshot Jira est rattaché à un projet, porte un nom et conserve les données et conversions au moment de l’export. Son affichage ne relance pas Jira; il peut être renommé ou supprimé depuis le bloc d’export.
 - Un flash report peut référencer plusieurs snapshots Jira du même projet et sélectionner l’affichage par issue parente, par label, les deux ou aucune consolidation. Les exports HTML et PDF reprennent cette sélection pour chaque snapshot à partir des données figées; ils ne relancent pas Jira.
@@ -60,6 +67,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Les commentaires d’actions RIDA depuis un meeting utilisent des vues HTMX dédiées, un panneau modal et un fragment de bouton avec compteur/pastille; garder les identifiants DOM et les réponses OOB synchronisés.
 - En mode liste, les meetings projet et transverses sont répartis entre passé, aujourd’hui et à venir; les blocs passé et à venir sont repliés par défaut. Conserver le regroupement par projet dans la liste transverse.
 - Les invitations Outlook des meetings sont générées en `.ics` avec le projet préfixé au titre, « Ordre du jour : » en gras, les ToDo et actions RIDA associées en liste à puces (sans libellé de catégorie ni référence RIDA), puis les notes après un saut de ligne. Sans durée de meeting dans le modèle, utiliser une durée d’une heure.
+- La fiche d’un meeting enregistré peut générer un brouillon Outlook `.eml` depuis les notes; conserver leur texte riche en parties MIME texte et HTML, et enregistrer les changements en attente avant l’export.
 - Les icônes de boutons utilisent des SVG Heroicons inline, avec un libellé accessible (`aria-label` ou `title`).
 - Les messages de confirmation utilisent le système de messages Django et le toast partagé dans `base.html`.
 - La page d’accueil projet contient un bloc de liens utiles; ne pas ajouter de raccourci redondant vers cette même page dans les cartes des modules.
@@ -78,6 +86,8 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 8. Utiliser Git pour suivre les modifications lorsqu’un dépôt est disponible : vérifier `git status` et les différences avant d’éditer, préserver les changements préexistants, puis examiner le diff final. Ne jamais ajouter les secrets, fichiers `.env`, bases SQLite, environnements virtuels ou fichiers générés; ajouter explicitement les fichiers ciblés plutôt que de présumer que tout peut être commité.
 
 ## Commandes locales
+
+Si `python` ou `.\\venv\\Scripts\\python.exe` échoue avec un chemin d’interpréteur de base inaccessible, lire `venv/pyvenv.cfg` et vérifier que `home`/`executable` existent avant toute autre tentative. Un venv Windows peut être lié à une installation Python supprimée ou non accessible. Ne pas supposer que le lanceur `py` ou `python3` est installé : rechercher un interpréteur Python utilisable, puis utiliser explicitement son chemin. Si aucun interpréteur n’est disponible, privilégier une solution de lecture non destructive et signaler clairement le blocage; ne pas recréer le venv ni installer/modifier la configuration sans nécessité.
 
 ```powershell
 python -m pip install -r requirements.txt

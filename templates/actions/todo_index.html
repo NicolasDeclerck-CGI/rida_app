@@ -3,7 +3,6 @@
 {% block content %}
 <section class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
   <div><h1 class="text-3xl font-semibold tracking-tight text-slate-800">{% if project_filter %}ToDo du projet{% else %}ToDo transverse{% endif %}</h1><p class="mt-2 text-sm text-slate-500">Tâches générales et tâches associées à un projet.</p></div>
-  <form method="get" class="flex items-center gap-2">{% if project_filter %}<input type="hidden" name="project" value="{{ project_filter.pk }}">{% endif %}<label for="todo-status-filter" class="text-sm text-slate-500">Afficher</label><select id="todo-status-filter" name="status" class="field min-w-40" onchange="this.form.requestSubmit()"><option value="open" {% if status_filter == 'open' %}selected{% endif %}>À faire</option><option value="all" {% if status_filter == 'all' %}selected{% endif %}>Toutes les tâches</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form>
 </section>
 
 <section class="mb-5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-soft sm:p-5">
@@ -23,6 +22,8 @@
     <div id="todo-form-feedback" class="text-sm text-rose-600 md:col-span-2 xl:col-span-5"></div>
   </form>
 </section>
+
+<form method="get" class="mb-5 flex w-full flex-nowrap items-center justify-start gap-1">{% if project_filter %}<input type="hidden" name="project" value="{{ project_filter.pk }}">{% endif %}<label for="todo-status-filter" class="shrink-0 whitespace-nowrap text-xs text-slate-500 sm:text-sm">Afficher</label><select id="todo-status-filter" name="status" class="field min-w-0 flex-1 px-2 text-xs sm:text-sm" onchange="this.form.requestSubmit()"><option value="open" {% if status_filter == 'open' %}selected{% endif %}>Ouvertes</option><option value="all" {% if status_filter == 'all' %}selected{% endif %}>Toutes</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><label for="todo-sort-filter" class="ml-1 shrink-0 whitespace-nowrap text-xs text-slate-500 sm:text-sm">Trier par</label><select id="todo-sort-filter" name="sort" class="field min-w-0 flex-1 px-2 text-xs sm:text-sm" onchange="this.form.requestSubmit()"><option value="date_asc" {% if sort_filter == 'date_asc' %}selected{% endif %}>Date prévue ↑</option><option value="date_desc" {% if sort_filter == 'date_desc' %}selected{% endif %}>Date prévue ↓</option></select></form>
 
 <section class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft">
   <div class="overflow-x-auto"><table class="w-full min-w-[760px] text-left">
@@ -47,7 +48,20 @@
     if (project) project.value = '{{ project_filter.pk|default:"" }}';
     document.getElementById('todo-form-feedback').innerHTML = '';
     syncRecurrenceFields(form);
+    sortTodoRows();
   });
+  function sortTodoRows() {
+    const body = document.getElementById('todo-rows');
+    if (!body) return;
+    const rows = Array.from(body.querySelectorAll('tr[data-planned-date]'));
+    const taskRows = Array.from(body.querySelectorAll('tr[id^="todo-row-"]'));
+    if (rows.length !== taskRows.length) return;
+    const descending = document.getElementById('todo-sort-filter')?.value === 'date_desc';
+    rows.sort((a, b) => {
+      const dateOrder = a.dataset.plannedDate.localeCompare(b.dataset.plannedDate);
+      return dateOrder ? (descending ? -dateOrder : dateOrder) : Number(b.dataset.taskId) - Number(a.dataset.taskId);
+    }).forEach((row) => body.appendChild(row));
+  }
   function syncRecurrenceFields(form) {
     const recurring = form.querySelector('[data-recurring-toggle]');
     const fields = form.querySelector('[data-recurring-fields]');
@@ -69,6 +83,7 @@
       const dialog = document.getElementById('todo-comments-modal');
       if (dialog && !dialog.open) dialog.showModal();
     }
+    sortTodoRows();
   });
   document.body.addEventListener('click', (event) => {
     if (event.target.closest('[data-close-todo-comments]')) {

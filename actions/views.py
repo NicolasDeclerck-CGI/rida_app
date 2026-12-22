@@ -1,4 +1,6 @@
 from io import BytesIO
+from email.message import EmailMessage
+from email.policy import SMTP
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from html import escape, unescape
 import json
@@ -9,11 +11,12 @@ from urllib.parse import parse_qs, urlsplit
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Case, Count, IntegerField, OuterRef, Q, Subquery, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.utils.html import strip_tags
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
@@ -22,8 +25,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 from plotly.io import to_html
 
-from .forms import ClientForm, CommentForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
-from .models import Client, Comment, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
+from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, DeliverableLotForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
+from .models import Client, Comment, Deliverable, DeliverableLot, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
 from .jira import JiraExportError, fetch_filter_worklogs
 
 def project_for_id(value):
@@ -287,6 +290,80 @@ def project_planning(request, project_id):
         "gantt_html": build_planning_gantt(phases, milestones),
     }
     return render(request, "actions/project_planning.html", context)
+
+
+def project_deliverables(request, project_id):
+    project = get_object_or_404(Project, pk=project_id)
+    action = request.POST.get("action") if request.method == "POST" else ""
+    kind = request.POST.get("kind") if request.method == "POST" else ""
+    lot_form = None
+    lot = get_object_or_404(DeliverableLot, pk=request.POST.get("lot_id") or request.GET.get("lot"), project=project) if request.POST.get("lot_id") or request.GET.get("lot") else None
+    item = None
+    if request.GET.get("deliverable"):
+        item = get_object_or_404(Deliverable, pk=request.GET["deliverable"], lot__project=project)
+        lot = item.lot
+    if request.method == "POST":
+        if action == "deliver":
+            item = get_object_or_404(Deliverable, pk=request.POST.get("item_id"), lot__project=project)
+            delivery_form = DeliverableDeliveryForm(request.POST)
+            if delivery_form.is_valid():
+                item.delivery_actual_date = delivery_form.cleaned_data["delivery_actual_date"]
+                item.status = Deliverable.Status.DELIVERED
+                item.save(update_fields=["delivery_actual_date", "status"])
+                messages.success(request, "Livrable marqué comme livré.")
+                return redirect("project_deliverables", project_id=project.pk)
+            messages.error(request, "Saisissez une date de livraison valide.")
+            return redirect("project_deliverables", project_id=project.pk)
+        if action == "delete":
+            if kind == "lot":
+                lot.delete()
+            elif kind == "deliverable":
+                get_object_or_404(Deliverable, pk=request.POST.get("item_id"), lot__project=project).delete()
+            messages.success(request, "Élément supprimé.")
+            return redirect("project_deliverables", project_id=project.pk)
+        if kind == "lot":
+            editing_lot = get_object_or_404(DeliverableLot, pk=request.POST["item_id"], project=project) if request.POST.get("item_id") else None
+            form = DeliverableLotForm(request.POST, instance=editing_lot)
+            if form.is_valid():
+                saved_lot = form.save(commit=False)
+                saved_lot.project = project
+                saved_lot.save()
+                messages.success(request, "Lot enregistré.")
+                return redirect("project_deliverables", project_id=project.pk)
+            lot_form = form
+        else:
+            editing_item = get_object_or_404(Deliverable, pk=request.POST["item_id"], lot__project=project) if request.POST.get("item_id") else None
+            item = editing_item
+            lot = get_object_or_404(DeliverableLot, pk=request.POST.get("lot_id"), project=project)
+            form = (DeliverableForm if editing_item else DeliverableCreateForm)(request.POST, instance=editing_item)
+            if form.is_valid():
+                saved_item = form.save(commit=False)
+                saved_item.lot = lot
+                saved_item.save()
+                messages.success(request, "Livrable enregistré.")
+                return redirect("project_deliverables", project_id=project.pk)
+    else:
+        form = DeliverableForm(instance=item) if item else None
+    if request.method == "POST" and kind == "lot" and request.POST.get("item_id"):
+        editing_lot = get_object_or_404(DeliverableLot, pk=request.POST["item_id"], project=project)
+    else:
+        editing_lot = get_object_or_404(DeliverableLot, pk=request.GET["edit_lot"], project=project) if request.GET.get("edit_lot") else None
+    form_errors = bool(request.method == "POST" and kind == "deliverable" and not item)
+    lots = list(project.deliverable_lots.prefetch_related("deliverables"))
+    lot_tabs = []
+    for deliverable_lot in lots:
+        lot_deliverables = list(deliverable_lot.deliverables.all())
+        lot_tabs.append({
+            "lot": deliverable_lot,
+            "in_progress": [d for d in lot_deliverables if d.status not in [Deliverable.Status.VALIDATION, Deliverable.Status.DELIVERED]],
+            "validation": [d for d in lot_deliverables if d.status == Deliverable.Status.VALIDATION],
+            "delivered": [d for d in lot_deliverables if d.status == Deliverable.Status.DELIVERED],
+        })
+    active_lot_id = lot.pk if lot else editing_lot.pk if editing_lot else None
+    if not active_lot_id and lots:
+        active_lot_id = lots[0].pk
+    context = {"selected_project": project, "active_module": "deliverables", "lots": lots, "lot_tabs": lot_tabs, "active_lot_id": active_lot_id, "lot_form": lot_form or DeliverableLotForm(instance=editing_lot), "editing_lot": editing_lot, "deliverable_form": form if request.method == "POST" and kind == "deliverable" else DeliverableForm(instance=item), "new_deliverable_form": form if form_errors else DeliverableCreateForm(), "editing_deliverable": item, "editing_deliverable_lot": lot, "deliverable_form_errors": form_errors, "delivery_form": delivery_form if request.method == "POST" and action == "deliver" else DeliverableDeliveryForm()}
+    return render(request, "actions/project_deliverables.html", context)
 
 
 def jira_export(request, project_id):
@@ -645,6 +722,7 @@ def global_useful_links_index(request):
 
 def todo_index(request):
     status_filter = request.GET.get("status", "open")
+    sort_filter = request.GET.get("sort", "date_asc")
     tasks = TodoTask.objects.select_related("project").annotate(comment_count=Count("comments"))
     project_filter = request.GET.get("project", "")
     filtered_project = Project.objects.filter(pk=project_filter).first() if project_filter.isdigit() else None
@@ -657,11 +735,17 @@ def todo_index(request):
         tasks = tasks.filter(status=status_filter)
     else:
         status_filter = "all"
+    if sort_filter == "date_desc":
+        tasks = tasks.order_by("-planned_date", "-id")
+    else:
+        sort_filter = "date_asc"
+        tasks = tasks.order_by("planned_date", "-id")
     return render(request, "actions/todo_index.html", {
         "active_module": "todo",
         "tasks": tasks,
         "todo_form": TodoTaskForm(initial={"planned_date": timezone.localdate(), "project": filtered_project}),
         "status_filter": status_filter,
+        "sort_filter": sort_filter,
         "project_filter": filtered_project,
         "status_choices": TodoTask.Status.choices,
         "today": timezone.localdate(),
@@ -872,6 +956,26 @@ def delete_useful_link(request, pk):
 def rida_index(request, project_id):
     selected_project = get_object_or_404(Project, pk=project_id)
     entries, query, status, kind = filtered_entries(request, selected_project)
+    sort = request.GET.get("sort", "date_asc")
+    sort_orderings = {
+        "date_asc": ("due_date", "reference"),
+        "date_desc": ("-due_date", "reference"),
+        "priority": ("priority", "due_date", "reference"),
+        "priority_desc": ("-priority", "due_date", "reference"),
+    }
+    if sort not in sort_orderings:
+        sort = "date_asc"
+    priority_order = Case(
+        When(priority=Entry.Priority.CRITICAL, then=0),
+        When(priority=Entry.Priority.HIGH, then=1),
+        When(priority=Entry.Priority.LOW, then=2),
+        default=3,
+        output_field=IntegerField(),
+    )
+    if sort.startswith("priority"):
+        entries = entries.order_by(priority_order.desc() if sort == "priority_desc" else priority_order, "due_date", "reference")
+    else:
+        entries = entries.order_by(*sort_orderings[sort])
     all_entries = Entry.objects.filter(project=selected_project)
     count_entries = all_entries
     if query:
@@ -888,7 +992,7 @@ def rida_index(request, project_id):
         for entry_kind, _label in Entry.Kind.choices
     }
     context = {
-        "entries": entries, "query": query, "selected_status": status, "selected_kind": kind,
+        "entries": entries, "query": query, "selected_status": status, "selected_kind": kind, "sort": sort,
         "action_count": kind_counts[Entry.Kind.ACTION],
         "decision_count": kind_counts[Entry.Kind.DECISION],
         "information_count": kind_counts[Entry.Kind.INFORMATION],
@@ -899,6 +1003,17 @@ def rida_index(request, project_id):
         "title": selected_project.name,
     }
     return render(request, "actions/index.html", context)
+
+
+@require_POST
+def update_entry_priority(request, pk):
+    entry = get_object_or_404(Entry, pk=pk, kind=Entry.Kind.ACTION)
+    priority = request.POST.get("priority")
+    if priority not in Entry.Priority.values:
+        return JsonResponse({"error": "Priorité invalide."}, status=400)
+    entry.priority = priority
+    entry.save(update_fields=["priority"])
+    return JsonResponse({"priority": entry.priority, "label": entry.get_priority_display()})
 
 
 def risk_index(request, project_id):
@@ -1023,6 +1138,35 @@ def flash_report_index(request, project_id):
         "flash_reports": reports,
         "title": f"Flash reports · {selected_project.name}",
     })
+
+
+def global_flash_report_index(request):
+    reports = FlashReport.objects.select_related("project").order_by("-created_at", "-id")
+    projects = Project.objects.order_by("name")
+    project_id = request.GET.get("project", "")
+    created_from = request.GET.get("date_from", "")
+    created_to = request.GET.get("date_to", "")
+    if project_id:
+        reports = reports.filter(project_id=project_id)
+    parsed_from = parse_date(created_from) if created_from else None
+    parsed_to = parse_date(created_to) if created_to else None
+    if parsed_from:
+        reports = reports.filter(created_at__date__gte=parsed_from)
+    if parsed_to:
+        reports = reports.filter(created_at__date__lte=parsed_to)
+    return render(request, "actions/global_flash_report_index.html", {
+        "flash_reports": reports, "projects": projects, "selected_project_id": project_id,
+        "date_from": created_from, "date_to": created_to,
+        "active_module": "global_flash_reports", "title": "Flash reports",
+    })
+
+
+@require_POST
+def delete_flash_report(request, pk):
+    report = get_object_or_404(FlashReport, pk=pk)
+    report.delete()
+    messages.success(request, "Flash report supprimé.")
+    return redirect("global_flash_report_index")
 
 
 def meeting_index(request, project_id):
@@ -1182,6 +1326,30 @@ def export_meeting_ics(request, pk):
     ]
     response = HttpResponse("\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{slugify(title) or "meeting"}.ics"'
+    return response
+
+
+def export_meeting_email(request, pk):
+    meeting = get_object_or_404(Meeting.objects.select_related("project"), pk=pk)
+    title = f"{meeting.project.name} - {meeting.name}" if meeting.project else meeting.name
+    notes_html = re.sub(r"<br\s*/?>", "\n", meeting.notes or "", flags=re.IGNORECASE)
+    notes_html = re.sub(r"<li\b[^>]*>", "\n• ", notes_html, flags=re.IGNORECASE)
+    notes_html = re.sub(r"</li\s*>", "\n", notes_html, flags=re.IGNORECASE)
+    notes_html = re.sub(r"</(p|div|ul|ol|h[1-6])\s*>", "\n", notes_html, flags=re.IGNORECASE)
+    notes = unescape(strip_tags(notes_html)).strip()
+    message = EmailMessage(policy=SMTP)
+    message["Subject"] = f"Compte rendu – {title}"
+    message["X-Unsent"] = "1"
+    message.set_content(notes, subtype="plain", charset="utf-8")
+    html_body = (
+        '<html><head><meta charset="utf-8"></head>'
+        '<body style="font-family: Arial, sans-serif; font-size: 11pt; color: #1f2937;">'
+        f"{meeting.notes or ''}"
+        "</body></html>"
+    )
+    message.add_alternative(html_body, subtype="html", charset="utf-8")
+    response = HttpResponse(message.as_bytes(), content_type="message/rfc822")
+    response["Content-Disposition"] = f'attachment; filename="{slugify(title) or "meeting"}-email.eml"'
     return response
 
 
@@ -1891,7 +2059,12 @@ def export_flash_report_html(request, pk, preview=False):
     if preview:
         response["Content-Disposition"] = "inline"
     else:
-        response["Content-Disposition"] = f'attachment; filename="Flash-report-{slugify(report.project.name) or "projet"}-{slugify(report.title) or report.pk}.html"'
+        client_name = report.project.client.name if report.project.client_id else "Sans client"
+        project_code = report.project.project_code or report.project.name
+        def filename_part(value):
+            return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", str(value)).strip(" .") or "inconnu"
+        filename = "_".join((filename_part(client_name), "Flash report", filename_part(project_code), report.report_date.strftime("%Y%m%d")))
+        response["Content-Disposition"] = f'attachment; filename="{filename}.html"'
     return response
 
 

@@ -21,13 +21,14 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 
 - La page d’accueil regroupe les actions RIDA en retard et celles qui arrivent à échéance cette semaine, avec une option pour étendre la période à 30 jours. Les actions terminées sont exclues et les résultats sont regroupés par projet.
 - Elle affiche aussi les ToDo ouvertes regroupées par projet et les meetings à venir, triés du plus proche au plus lointain. La page d’accueil d’un projet présente également ses propres meetings à venir sous les raccourcis des modules.
-- Le menu latéral reste disponible sur toutes les pages et donne accès aux projets, aux ToDo transverses, aux meetings transverses et aux liens utiles transverses.
+- Le menu latéral reste disponible sur toutes les pages et donne accès aux projets, aux ToDo transverses, aux meetings transverses, à la liste globale des flash reports et aux liens utiles transverses.
 - Chaque projet a une page d’accueil avec ses informations générales : nom, code projet, client, chef de projet et directeur de projet.
 - Les espaces accessibles depuis un projet sont le RIDA, les risques, les flash reports et les meetings. Les raccourcis sont compacts; les liens utiles du projet sont affichés dans leur propre bloc.
 
 ### RIDA
 
-- Les entrées sont des Actions, Décisions ou Informations. Les listes proposent recherche, filtres par type, commentaires et détails.
+- Le tableau RIDA peut être trié par échéance croissante ou décroissante, ou par priorité (Critique, Haute, Faible), sans perdre les filtres et la recherche. Les priorités sont affichées en badges colorés : rouge, ambre et gris.
+- Les entrées sont des Actions, Décisions ou Informations. Les Actions portent une priorité Critique, Haute ou Faible (Faible par défaut); les autres types n’en portent pas. Les listes proposent recherche, filtres par type, commentaires et détails.
 - Une action reçoit automatiquement sa date de création. Elle peut être clôturée avec un commentaire; sa date de clôture est enregistrée.
 - Une action peut être associée à un ou plusieurs risques. Les actions associées apparaissent dans le détail du risque.
 - Export Excel du RIDA. Les fonctions d’import et d’export JSON ne font pas partie de l’interface.
@@ -35,6 +36,14 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 ### Planning
 
 - Chaque projet dispose d’un planning composé de phases (nom, dates de début et de fin, statut A débuter / En cours / Terminée) et de jalons (nom, échéance, statut A venir / Validé).
+
+### Livrables
+
+- Chaque projet dispose d’une section Livrables accessible depuis son accueil. Elle permet de créer des lots et d’y regrouper des livrables.
+- À la création, un livrable demande son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées avec les cibles. Les estimations restent modifiables ensuite.
+- La page répartit les éléments en cours, en validation et livrés. Le bouton « Livrer » ouvre une modale pour saisir la date réelle de livraison et passer le statut à « Livré ».
+- Les livrables sont présentés dans un onglet par lot; dans chaque onglet, un tableau de statut n’apparaît que s’il contient des livrables.
+- Les lots et leurs livrables peuvent être modifiés ou supprimés depuis la page Livrables du projet.
 - La page Planning permet d’ajouter et modifier les éléments dans des tableaux éditables, avec sauvegarde automatique après modification d’un champ; la suppression se fait avec l’icône de corbeille. Le Gantt Plotly s’affiche à droite de la liste, positionne les phases sur leurs dates et les jalons sur leur échéance, suit la largeur du panneau et signale le jour courant lorsqu’il est dans la période représentée. Sur grand écran, la séparation entre les deux panneaux est redimensionnable et le réglage est conservé par projet dans le navigateur.
 
 ### Risques
@@ -46,6 +55,8 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 
 ### Flash reports
 
+- Le menu latéral donne accès à une liste globale des flash reports, filtrable par projet et date de création. Chaque ligne propose la prévisualisation HTML, l’export HTML, la modification et la suppression.
+- Le nom du fichier d’export HTML suit le format `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, avec la date du flash report.
 - Un flash report contient une date, un titre initialisé avec la date du jour, une météo globale, une tendance, une synthèse globale (messages clés et points d’attention) et les indicateurs Planning, Scope, Budget, Qualité, Risques, Équipe, Relation Client et Décisions.
 - Les champs de contenu sont en texte riche. Le champ Pilotage a été supprimé.
 - Les exports PDF et HTML contiennent les informations du flash report, les risques et les actions de remédiation identifiées (actions RIDA liées aux risques du projet).
@@ -61,6 +72,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 ### ToDo
 
 - Les ToDo peuvent être transverses ou rattachées à un projet. Elles ont un statut (« A démarrer », « En Cours », « Terminé ») et une date prévue.
+- L’écran ToDo transverse permet de classer la liste par date prévue, de la plus proche à la plus éloignée ou dans l’ordre inverse; le filtre de statut est conservé.
 - La page ToDo permet les créations et modifications directement dans le tableau avec HTMX. Une tâche peut être marquée terminée, commentée, modifiée ou supprimée.
 - Une tâche peut être périodique : chaque semaine, chaque mois ou tous les *x* jours. À la fin d’une occurrence, la suivante est créée automatiquement.
 - La page d’accueil et la page d’un projet affichent les ToDo ouvertes correspondantes. Dans le panel ToDo d’un projet, on peut ajouter une tâche, la modifier avec l’icône crayon ou la marquer terminée sans quitter l’accueil projet. Les ToDo associées à un meeting peuvent aussi être consultées et marquées comme réalisées depuis le meeting.
@@ -76,6 +88,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Les ToDo affichent leur statut et une icône pour ouvrir ou ajouter des commentaires. Une ToDo peut être marquée réalisée directement depuis le meeting.
 - Les actions RIDA associées ou disponibles proposent également une icône de commentaires; consulter et ajouter un commentaire se fait dans une modale.
 - Le bouton « Invitation Outlook » télécharge un fichier `.ics` avec le nom du projet préfixé au titre, l’heure, puis « Ordre du jour : » en gras et les ToDo/actions RIDA associées en liste à puces (sans catégorie ni référence RIDA); les notes suivent après un saut de ligne. En l’absence de durée enregistrée, l’invitation dure une heure.
+- Le bouton « Préparer un e-mail » génère un fichier `.eml` compatible Outlook, avec les notes du meeting en texte et en HTML pour conserver leur mise en forme, et son titre en objet. Les notes en attente sont enregistrées avant la génération.
 
 - En mode liste, les meetings sont répartis entre les meetings passés, ceux du jour et ceux à venir. Les blocs passé et à venir sont repliés par défaut; en transverse, les meetings restent regroupés par projet.
 
