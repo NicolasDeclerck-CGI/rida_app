@@ -2,7 +2,8 @@ from django import forms
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from .models import Client, Comment, Deliverable, ProjectLot, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+import re
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
 
@@ -63,30 +64,51 @@ class ProjectForm(forms.ModelForm):
 class ProjectPhaseForm(forms.ModelForm):
     class Meta:
         model = ProjectPhase
-        fields = ["name", "start_date", "end_date", "status"]
+        fields = ["name", "start_date", "end_date", "estimated_start_date", "estimated_end_date", "status", "color"]
         widgets = {
             "name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom de la phase"}),
             "start_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
             "end_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "estimated_start_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "estimated_end_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
             "status": forms.Select(attrs={"class": "field"}),
+            "color": forms.TextInput(attrs={"type": "color", "class": "h-5 w-5 shrink-0 cursor-pointer rounded border border-slate-200 bg-white p-0", "title": "Choisir une couleur ou saisir son code hexadécimal", "aria-label": "Couleur personnalisée"}),
         }
 
     def clean(self):
         data = super().clean()
         if data.get("start_date") and data.get("end_date") and data["end_date"] < data["start_date"]:
             self.add_error("end_date", "La fin doit être égale ou postérieure au début.")
+        if data.get("estimated_start_date") and data.get("estimated_end_date") and data["estimated_end_date"] < data["estimated_start_date"]:
+            self.add_error("estimated_end_date", "La fin estimée doit être égale ou postérieure au début estimé.")
+        if bool(data.get("estimated_start_date")) != bool(data.get("estimated_end_date")):
+            self.add_error("estimated_end_date" if data.get("estimated_start_date") else "estimated_start_date", "Saisissez les deux dates estimées.")
         return data
+
+    def clean_color(self):
+        value = self.cleaned_data["color"]
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise ValidationError("Saisissez une couleur au format hexadécimal #RRGGBB.")
+        return value
 
 
 class ProjectMilestoneForm(forms.ModelForm):
     class Meta:
         model = ProjectMilestone
-        fields = ["name", "due_date", "status"]
+        fields = ["name", "due_date", "estimated_due_date", "status", "color"]
         widgets = {
             "name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom du jalon"}),
             "due_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
+            "estimated_due_date": forms.DateInput(attrs={"class": "field", "type": "date"}, format="%Y-%m-%d"),
             "status": forms.Select(attrs={"class": "field"}),
+            "color": forms.TextInput(attrs={"type": "color", "class": "h-5 w-5 shrink-0 cursor-pointer rounded border border-slate-200 bg-white p-0", "title": "Choisir une couleur ou saisir son code hexadécimal", "aria-label": "Couleur personnalisée"}),
         }
+
+    def clean_color(self):
+        value = self.cleaned_data["color"]
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise ValidationError("Saisissez une couleur au format hexadécimal #RRGGBB.")
+        return value
 
 
 class ProjectLotForm(forms.ModelForm):
@@ -94,6 +116,13 @@ class ProjectLotForm(forms.ModelForm):
         model = ProjectLot
         fields = ["name"]
         widgets = {"name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom du lot"})}
+
+
+class ProjectPlanForm(forms.ModelForm):
+    class Meta:
+        model = ProjectPlan
+        fields = ["name"]
+        widgets = {"name": forms.TextInput(attrs={"class": "field planning-name-input", "placeholder": "Nom du planning"})}
 
 
 class DeliverableForm(forms.ModelForm):
@@ -239,7 +268,7 @@ class FlashReportForm(forms.ModelForm):
     class Meta:
         model = FlashReport
         fields = [
-            "title", "report_date", "weather", "trend", "jira_snapshots", "planning_lots", "jira_consolidation", "key_messages", "points_attention",
+            "title", "report_date", "weather", "trend", "jira_snapshots", "planning_plans", "planning_gantt_color_mode", "planning_gantt_date_mode", "jira_consolidation", "key_messages", "points_attention",
             "planning", "scope", "budget", "quality", "risks_summary", "team",
             "client_relation", "decisions",
         ]
@@ -254,11 +283,11 @@ class FlashReportForm(forms.ModelForm):
         project = project or getattr(self.instance, "project", None)
         self.fields["jira_snapshots"].queryset = project.jira_snapshots.all() if project else JiraExportSnapshot.objects.none()
         self.fields["jira_snapshots"].widget.attrs.update({"size": 6})
-        self.fields["planning_lots"].queryset = project.lots.all() if project else ProjectLot.objects.none()
-        self.fields["planning_lots"].widget = forms.CheckboxSelectMultiple(choices=self.fields["planning_lots"].choices)
+        self.fields["planning_plans"].queryset = ProjectPlan.objects.filter(lot__project=project).select_related("lot") if project else ProjectPlan.objects.none()
+        self.fields["planning_plans"].widget = forms.CheckboxSelectMultiple(choices=self.fields["planning_plans"].choices)
         for field in self.fields.values():
             field.widget.attrs["class"] = "field"
-        self.fields["planning_lots"].widget.attrs["class"] = "h-4 w-4 rounded border-slate-300 text-indigo-600"
+        self.fields["planning_plans"].widget.attrs["class"] = "h-4 w-4 rounded border-slate-300 text-indigo-600"
 
     def clean(self):
         cleaned_data = super().clean()

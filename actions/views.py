@@ -25,8 +25,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 from plotly.io import to_html
 
-from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
-from .models import Client, Comment, Deliverable, ProjectLot, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
+from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, ProjectPlanForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
 from .jira import JiraExportError, fetch_filter_worklogs
 
 def project_for_id(value):
@@ -137,61 +137,94 @@ def project_home(request, project_id):
     return render(request, "actions/project_home.html", context)
 
 
-def build_planning_gantt(phases, milestones, return_figure=False, include_plotlyjs="cdn"):
+def build_planning_gantt(phases, milestones, return_figure=False, include_plotlyjs="cdn", color_mode="progress", date_mode="current"):
     def shift_date(value, days):
         ordinal = min(date.max.toordinal(), max(date.min.toordinal(), value.toordinal() + days))
         return date.fromordinal(ordinal)
 
     chart_items = []
+    include_target = date_mode in ("current", "target")
+    include_estimated = date_mode in ("current", "estimated")
     for phase in phases:
-        chart_items.append({"key": f"phase-{phase.pk}", "label": escape(phase.name), "kind": "phase", "start": phase.start_date, "finish": phase.end_date, "end": shift_date(phase.end_date, 1), "status": phase.get_status_display(), "status_code": phase.status})
+        if include_target:
+            chart_items.append({"key": f"phase-{phase.pk}", "label": escape(phase.name), "kind": "phase", "start": phase.start_date, "finish": phase.end_date, "end": shift_date(phase.end_date, 1), "status": phase.get_status_display(), "status_code": phase.status, "color": phase.color})
+        if include_estimated and phase.estimated_start_date and phase.estimated_end_date:
+            chart_items.append({"key": f"estimate-{phase.pk}", "label": escape(phase.name), "kind": "estimate", "start": phase.estimated_start_date, "finish": phase.estimated_end_date, "end": shift_date(phase.estimated_end_date, 1), "status": phase.get_status_display(), "status_code": phase.status, "color": phase.color})
     for milestone in milestones:
-        chart_items.append({"key": f"milestone-{milestone.pk}", "label": escape(milestone.name), "kind": "milestone", "start": milestone.due_date, "end": shift_date(milestone.due_date, 1), "status": milestone.get_status_display(), "status_code": milestone.status})
+        if include_target:
+            chart_items.append({"key": f"milestone-{milestone.pk}", "label": escape(milestone.name), "kind": "milestone", "start": milestone.due_date, "end": shift_date(milestone.due_date, 1), "status": milestone.get_status_display(), "status_code": milestone.status, "color": milestone.color})
+        if include_estimated and milestone.estimated_due_date and (date_mode == "estimated" or milestone.estimated_due_date != milestone.due_date):
+            chart_items.append({"key": f"estimate-milestone-{milestone.pk}", "label": escape(milestone.name), "kind": "milestone_estimate", "start": milestone.estimated_due_date, "end": shift_date(milestone.estimated_due_date, 1), "status": milestone.get_status_display(), "status_code": milestone.status, "color": milestone.color})
     chart_items.sort(key=lambda item: (item["start"], item["kind"], item["label"].casefold()))
     if not chart_items:
         return go.Figure() if return_figure else ""
 
     phase_colors = {"starting": "#94a3b8", "doing": "#6366f1", "done": "#10b981"}
     milestone_colors = {"upcoming": "#f59e0b", "validated": "#059669"}
-    phase_data = [
-        {"row": item["key"], "label": item["label"], "start": item["start"], "end": item["end"], "status": item["status"]}
-        for item in chart_items if item["kind"] == "phase"
-    ]
+    phase_kinds = ("phase", "estimate")
+    phase_data = [{"row": item["key"].replace("estimate-", "phase-") if date_mode == "current" and item["kind"] == "estimate" else item["key"], "label": item["label"], "bar_label": "" if date_mode == "current" and item["kind"] == "estimate" else item["label"], "start": item["start"], "end": item["end"], "status": ("Estimé" if item["kind"] == "estimate" else item["status"]) if color_mode == "progress" else item["color"], "kind": item["kind"]} for item in chart_items if item["kind"] in phase_kinds]
     if phase_data:
         figure = px.timeline(
             pd.DataFrame(phase_data), x_start="start", x_end="end", y="row", color="status",
-            hover_name="label", text="label", color_discrete_map={
+            hover_name="label", text="bar_label", color_discrete_map=({
                 "A débuter": phase_colors["starting"],
                 "En cours": phase_colors["doing"],
                 "Terminée": phase_colors["done"],
-            },
+                "Estimé": "#f97316",
+            } if color_mode == "progress" else {entry["status"]: entry["status"] for entry in phase_data}),
         )
         figure.update_traces(marker_line_width=0, marker_cornerradius=5, textposition="inside", insidetextanchor="middle", textfont={"size": 11, "color": "white"})
         for trace in figure.data:
             if trace.marker.color == phase_colors["starting"]:
                 trace.textfont = {"size": 11, "color": "#0f172a"}
+        for trace in figure.data:
+            if phase_data and all(entry["kind"] == "estimate" for entry in phase_data if entry["status"] == trace.name):
+                trace.opacity = 0.62
     else:
         figure = go.Figure()
 
     for status_code, status_label in ProjectMilestone.Status.choices:
         milestone_data = [item for item in chart_items if item["kind"] == "milestone" and item["status_code"] == status_code]
-        if not milestone_data:
+        if not milestone_data and not any(item["kind"] == "milestone_estimate" and item["status_code"] == status_code for item in chart_items):
             continue
         figure.add_trace(go.Scatter(
             x=[item["start"] for item in milestone_data],
             y=[item["key"] for item in milestone_data],
             customdata=[item["label"] for item in milestone_data],
-            mode="markers+text",
-            text=[f"{item['label']} · {item['start'].strftime('%d/%m/%Y')}" for item in milestone_data],
-            textposition="middle right",
-            textfont={"size": 10, "color": "#475569"},
+            mode="markers",
             cliponaxis=False,
-            marker={"symbol": "diamond", "size": 12, "color": milestone_colors[status_code]},
+            marker={"symbol": "diamond", "size": 12, "color": [item["color"] if color_mode == "custom" else milestone_colors[status_code] for item in milestone_data]},
             name=f"Jalon · {status_label}",
             hovertemplate="<b>%{customdata}</b><br>" + status_label + "<br>%{x|%d/%m/%Y}<extra></extra>",
         ))
+        for item in milestone_data:
+            figure.add_annotation(
+                x=item["start"], y=item["key"],
+                text=f"<b>{item['label']}</b><br>{item['start'].strftime('%d/%m/%Y')}",
+                showarrow=False, xanchor="right", yanchor="middle", xshift=-8,
+                font={"size": 10, "color": "#475569"},
+            )
+        estimated_milestones = [item for item in chart_items if item["kind"] == "milestone_estimate" and item["status_code"] == status_code]
+        if estimated_milestones:
+            figure.add_trace(go.Scatter(
+                x=[item["start"] for item in estimated_milestones],
+                y=[item["key"].replace("estimate-milestone-", "milestone-") if date_mode == "current" else item["key"] for item in estimated_milestones],
+                customdata=[item["label"] for item in estimated_milestones],
+                mode="markers",
+                cliponaxis=False,
+                marker={"symbol": "diamond-open", "size": 13, "color": [item["color"] if color_mode == "custom" else "#f97316" for item in estimated_milestones], "line": {"width": 2}},
+                name="Jalon estimé",
+                hovertemplate="<b>%{customdata}</b><br>Échéance estimée<br>%{x|%d/%m/%Y}<extra></extra>",
+            ))
+            for item in estimated_milestones:
+                figure.add_annotation(
+                    x=item["start"], y=item["key"].replace("estimate-milestone-", "milestone-") if date_mode == "current" else item["key"],
+                    text=(f"<b>{item['label']}</b> · Est. {item['start'].strftime('%d/%m/%Y')}" if date_mode == "estimated" else f"Est. {item['start'].strftime('%d/%m/%Y')}"), showarrow=False,
+                    xanchor="left", yanchor="middle", xshift=18,
+                    font={"size": 9, "color": "#c2410c"},
+                )
 
-    phase_items = [item for item in chart_items if item["kind"] == "phase"]
+    phase_items = [item for item in chart_items if item["kind"] == ("phase" if include_target else "estimate")]
     if phase_items:
         for item in phase_items:
             figure.add_annotation(
@@ -200,13 +233,18 @@ def build_planning_gantt(phases, milestones, return_figure=False, include_plotly
                 xanchor="right", yanchor="middle", xshift=-8,
                 font={"size": 10, "color": "#334155"},
             )
+            estimate = next((candidate for candidate in chart_items if candidate["key"] == f"estimate-{item['key'].removeprefix('phase-')}"), None) if item["kind"] == "phase" else None
+            if estimate:
+                if estimate["start"] != item["start"]:
+                    figure.add_annotation(x=estimate["start"], y=item["key"], text=f"Est. {estimate['start'].strftime('%d/%m/%Y')}", showarrow=False, xanchor="right", yanchor="middle", font={"size": 9, "color": "#c2410c"})
+                if estimate["finish"] != item["finish"]:
+                    figure.add_annotation(x=estimate["end"], y=item["key"], text=f"Est. {estimate['finish'].strftime('%d/%m/%Y')}", showarrow=False, xanchor="left", yanchor="middle", font={"size": 9, "color": "#c2410c"})
             figure.add_annotation(
                 x=item["end"], y=item["key"], xref="x", yref="y",
                 text=item["finish"].strftime("%d/%m/%Y"), showarrow=False,
                 xanchor="left", yanchor="middle", xshift=8,
                 font={"size": 10, "color": "#334155"},
             )
-
     start_date = min(item["start"] for item in chart_items)
     end_date = max(item["end"] for item in chart_items)
     if end_date == start_date:
@@ -214,22 +252,32 @@ def build_planning_gantt(phases, milestones, return_figure=False, include_plotly
             end_date = shift_date(end_date, 1)
         elif start_date > date.min:
             start_date = shift_date(start_date, -1)
-    axis_padding = timedelta(days=max(1, int((end_date - start_date).days * 0.12)))
+    axis_padding = timedelta(days=max(7, int((end_date - start_date).days * 0.15)))
     axis_start_date = shift_date(start_date, -axis_padding.days)
     axis_end_date = shift_date(end_date, axis_padding.days)
     if axis_start_date == axis_end_date:
         axis_start_date = shift_date(axis_start_date, -1)
         axis_end_date = shift_date(axis_end_date, 1)
-    keys = [item["key"] for item in chart_items]
+    keys = []
+    for item in chart_items:
+        if item["kind"] in ("phase", "estimate"):
+            row_key = item["key"].replace("estimate-", "phase-") if date_mode == "current" else item["key"]
+        elif item["kind"] == "milestone_estimate":
+            row_key = item["key"].replace("estimate-milestone-", "milestone-") if date_mode == "current" else item["key"]
+        else:
+            row_key = item["key"]
+        if row_key not in keys:
+            keys.append(row_key)
     figure.update_layout(
-        height=max(250, len(chart_items) * 46 + 110),
+        height=max(250, len(keys) * 44 + 90),
         autosize=True,
         margin={"l": 12, "r": 16, "t": 25, "b": 52},
         paper_bgcolor="white",
         plot_bgcolor="white",
         font={"family": "Inter, ui-sans-serif, system-ui", "size": 12, "color": "#475569"},
         legend={"orientation": "h", "y": -0.18, "x": 0},
-        bargap=0.35,
+        showlegend=color_mode != "custom",
+        bargap=0.20,
     )
     figure.update_xaxes(
         type="date",
@@ -252,7 +300,7 @@ def build_planning_gantt(phases, milestones, return_figure=False, include_plotly
         title=None,
     )
     today = timezone.localdate()
-    if start_date <= today <= end_date:
+    if date_mode == "current" and start_date <= today <= end_date:
         today_iso = today.isoformat()
         figure.add_shape(
             type="line", x0=today_iso, x1=today_iso, y0=0, y1=1,
@@ -270,124 +318,103 @@ def build_planning_gantt(phases, milestones, return_figure=False, include_plotly
     return to_html(figure, full_html=False, include_plotlyjs=include_plotlyjs, config={"responsive": True, "displayModeBar": False})
 
 
-def build_planning_mermaid(phases, milestones):
-    if not phases and not milestones:
-        return ""
-
-    def safe_label(value):
-        label = strip_tags(str(value or "")).replace("\r", " ").replace("\n", " ")
-        return re.sub(r"[:,;#]", " - ", label).strip() or "Élément sans nom"
-
-    lines = [
-        "gantt",
-        "    dateFormat YYYY-MM-DD",
-        "    axisFormat %d/%m/%Y",
-        "    todayMarker stroke:#e11d48,stroke-width:2px,opacity:0.6",
-    ]
-    if phases:
-        lines.append("    section Phases")
-        for phase in phases:
-            state = "done, " if phase.status == ProjectPhase.Status.DONE else "active, " if phase.status == ProjectPhase.Status.DOING else ""
-            duration = max((phase.end_date - phase.start_date).days + 1, 1)
-            phase_label = f"{phase.name} · {phase.start_date.strftime('%d/%m/%Y')} → {phase.end_date.strftime('%d/%m/%Y')}"
-            lines.append(f"    {safe_label(phase_label)} :{state}phase_{phase.pk}, {phase.start_date.isoformat()}, {duration}d")
-    if milestones:
-        lines.append("    section Jalons")
-        for milestone in milestones:
-            state = "done, " if milestone.status == ProjectMilestone.Status.VALIDATED else ""
-            label = safe_label(f"{milestone.name} — {milestone.due_date.strftime('%d/%m/%Y')}")
-            lines.append(f"    {label} :{state}milestone, milestone_{milestone.pk}, {milestone.due_date.isoformat()}, 0d")
-    return "\n".join(lines)
-
-
 def project_planning(request, project_id):
     project = get_object_or_404(Project, pk=project_id)
     lots = list(project.lots.all())
+
+    requested_lot_id = request.POST.get("lot_id") or request.GET.get("lot")
+    selected_lot = get_object_or_404(ProjectLot, pk=requested_lot_id, project=project) if requested_lot_id else (lots[0] if lots else None)
+    requested_plan_id = request.POST.get("planning_id") or request.GET.get("plan")
+    selected_plan = get_object_or_404(ProjectPlan, pk=requested_plan_id, lot=selected_lot) if requested_plan_id and selected_lot else (selected_lot.plannings.first() if selected_lot else None)
+
     def build_planning_tabs(error_kind=None, error_instance=None, error_form=None):
         tabs = []
         for lot in lots:
-            lot_phases = list(lot.phases.all())
-            lot_milestones = list(lot.milestones.all())
+            plans = list(lot.plannings.all())
+            current_plan = selected_plan if selected_lot and lot.pk == selected_lot.pk else (plans[0] if plans else None)
+            lot_phases = list(current_plan.phases.all()) if current_plan else []
+            lot_milestones = list(current_plan.milestones.all()) if current_plan else []
             tabs.append({
                 "lot": lot,
+                "plans": plans,
+                "selected_plan": current_plan,
                 "phase_rows": [{"item": phase, "form": error_form if error_kind == "phase" and error_instance and phase.pk == error_instance.pk else ProjectPhaseForm(instance=phase)} for phase in lot_phases],
                 "milestone_rows": [{"item": milestone, "form": error_form if error_kind == "milestone" and error_instance and milestone.pk == error_instance.pk else ProjectMilestoneForm(instance=milestone)} for milestone in lot_milestones],
-                "gantt_html": build_planning_gantt(lot_phases, lot_milestones),
-                "mermaid_source": build_planning_mermaid(lot_phases, lot_milestones),
+                "gantt_html": build_planning_gantt(lot_phases, lot_milestones, color_mode=request.GET.get("color_mode", "progress"), date_mode=request.GET.get("gantt_dates", "current")),
             })
         return tabs
-    editing_lot = get_object_or_404(ProjectLot, pk=request.POST.get("item_id") or request.GET.get("edit_lot"), project=project) if (request.POST.get("kind") == "lot" and request.POST.get("item_id") or request.GET.get("edit_lot")) else None
-    if request.method == "POST" and request.POST.get("kind") == "lot":
-        lot_action = request.POST.get("action", "save")
-        if lot_action == "delete":
-            lot_to_delete = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id"), project=project)
-            lot_to_delete.delete()
-            messages.success(request, "Lot et éléments associés supprimés.")
-            return redirect("project_planning", project_id=project.pk)
-        lot_form = ProjectLotForm(request.POST, instance=editing_lot)
-        if lot_form.is_valid():
-            lot = lot_form.save(commit=False)
-            lot.project = project
-            lot.save()
-            messages.success(request, "Lot enregistré.")
-            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={lot.pk}")
-        messages.error(request, "Saisissez un nom de lot valide.")
-        invalid_lot = editing_lot or (lots[0] if lots else None)
-        phases = list(invalid_lot.phases.all()) if invalid_lot else []
-        milestones = list(invalid_lot.milestones.all()) if invalid_lot else []
-        return render(request, "actions/project_planning.html", {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": invalid_lot, "planning_tabs": build_planning_tabs(), "editing_lot": editing_lot, "lot_form": lot_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm()})
-    else:
-        lot_form = ProjectLotForm(instance=editing_lot)
-    selected_lot = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id") or request.GET.get("lot") or request.GET.get("edit_lot") or (editing_lot.pk if editing_lot else None), project=project) if (request.POST.get("lot_id") or request.GET.get("lot") or request.GET.get("edit_lot") or editing_lot) else (lots[0] if lots else None)
-    phases = list(selected_lot.phases.all()) if selected_lot else []
-    milestones = list(selected_lot.milestones.all()) if selected_lot else []
+
+    planning_create_form = ProjectPlanForm()
 
     if request.method == "POST":
         kind = request.POST.get("kind")
         action = request.POST.get("action", "save")
+        if kind == "rename_plan":
+            plan = get_object_or_404(ProjectPlan, pk=request.POST.get("planning_id"), lot=selected_lot)
+            rename_form = ProjectPlanForm(request.POST, instance=plan)
+            if rename_form.is_valid():
+                rename_form.save()
+                messages.success(request, "Nom du planning modifié.")
+            else:
+                messages.error(request, "Saisissez un nom de planning valide.")
+            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}&plan={plan.pk}")
+        if kind == "planning":
+            planning_create_form = ProjectPlanForm(request.POST)
+            if selected_lot and planning_create_form.is_valid():
+                plan = planning_create_form.save(commit=False)
+                plan.lot = selected_lot
+                plan.save()
+                messages.success(request, "Planning créé.")
+                return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}&plan={plan.pk}")
+            messages.error(request, "Saisissez un nom de planning valide.")
+            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "selected_plan": selected_plan, "planning_tabs": build_planning_tabs(), "planning_create_form": planning_create_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm()}
+            return render(request, "actions/project_planning.html", context)
+
         model = ProjectPhase if kind == "phase" else ProjectMilestone if kind == "milestone" else None
         if model is None:
             messages.error(request, "Type d’élément inconnu.")
             return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}" if selected_lot else reverse("project_planning", args=[project.pk]))
+        if selected_plan is None:
+            messages.error(request, "Créez un planning avant d’ajouter des phases ou des jalons.")
+            return redirect("project_planning", project_id=project.pk)
         if action == "delete":
-            get_object_or_404(model, pk=request.POST.get("item_id"), project=project, lot=selected_lot).delete()
+            get_object_or_404(model, pk=request.POST.get("item_id"), project=project, lot=selected_lot, planning=selected_plan).delete()
             messages.success(request, "Élément du planning supprimé.")
-            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}")
+            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}&plan={selected_plan.pk}")
         instance = None
         if request.POST.get("item_id"):
-            instance = get_object_or_404(model, pk=request.POST["item_id"], project=project, lot=selected_lot)
+            instance = get_object_or_404(model, pk=request.POST["item_id"], project=project, lot=selected_lot, planning=selected_plan)
         form_class = ProjectPhaseForm if kind == "phase" else ProjectMilestoneForm
         form = form_class(request.POST, instance=instance)
         if form.is_valid():
             item = form.save(commit=False)
             item.project = project
             item.lot = selected_lot
+            item.planning = selected_plan
             item.save()
             if request.headers.get("x-requested-with") == "XMLHttpRequest":
                 if instance is None:
                     return JsonResponse({"ok": True, "created": True})
-                figure = build_planning_gantt(list(selected_lot.phases.all()), list(selected_lot.milestones.all()), return_figure=True)
-                return JsonResponse({"ok": True, "created": False, "figure": json.loads(figure.to_json()), "mermaid_source": build_planning_mermaid(list(selected_lot.phases.all()), list(selected_lot.milestones.all()))})
+                plan_phases = list(selected_plan.phases.all())
+                plan_milestones = list(selected_plan.milestones.all())
+                figure = build_planning_gantt(plan_phases, plan_milestones, return_figure=True, color_mode=request.POST.get("color_mode", "progress"), date_mode=request.POST.get("gantt_dates", "current"))
+                return JsonResponse({"ok": True, "created": False, "figure": json.loads(figure.to_json())})
             messages.success(request, "Élément du planning enregistré.")
-            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}")
+            return redirect(f"{reverse('project_planning', args=[project.pk])}?lot={selected_lot.pk}&plan={selected_plan.pk}")
         if request.headers.get("x-requested-with") == "XMLHttpRequest":
             return JsonResponse({"ok": False, "errors": form.errors}, status=400)
         messages.error(request, "Vérifiez les champs du formulaire.")
         if instance:
-            if kind == "phase":
-                phases = [{"item": p, "form": form if p.pk == instance.pk else ProjectPhaseForm(instance=p)} for p in phases]
-            else:
-                milestones = [{"item": m, "form": form if m.pk == instance.pk else ProjectMilestoneForm(instance=m)} for m in milestones]
-            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "planning_tabs": build_planning_tabs(kind, instance, form), "editing_lot": editing_lot, "lot_form": lot_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm()}
+            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "selected_plan": selected_plan, "planning_tabs": build_planning_tabs(kind, instance, form), "planning_create_form": planning_create_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm()}
             return render(request, "actions/project_planning.html", context)
         elif kind == "phase":
-            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "planning_tabs": build_planning_tabs(), "editing_lot": editing_lot, "lot_form": lot_form, "phase_create_form": form, "milestone_create_form": ProjectMilestoneForm()}
+            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "selected_plan": selected_plan, "planning_tabs": build_planning_tabs(), "planning_create_form": planning_create_form, "phase_create_form": form, "milestone_create_form": ProjectMilestoneForm()}
             return render(request, "actions/project_planning.html", context)
         else:
-            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "planning_tabs": build_planning_tabs(), "editing_lot": editing_lot, "lot_form": lot_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": form}
+            context = {"selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "selected_plan": selected_plan, "planning_tabs": build_planning_tabs(), "planning_create_form": planning_create_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": form}
             return render(request, "actions/project_planning.html", context)
     context = {
-        "selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "planning_tabs": build_planning_tabs(), "editing_lot": editing_lot, "lot_form": lot_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm(),
+        "selected_project": project, "active_module": "planning", "lots": lots, "selected_lot": selected_lot, "selected_plan": selected_plan, "planning_tabs": build_planning_tabs(), "planning_create_form": planning_create_form, "phase_create_form": ProjectPhaseForm(), "milestone_create_form": ProjectMilestoneForm(),
     }
     return render(request, "actions/project_planning.html", context)
 
@@ -396,7 +423,6 @@ def project_deliverables(request, project_id):
     project = get_object_or_404(Project, pk=project_id)
     action = request.POST.get("action") if request.method == "POST" else ""
     kind = request.POST.get("kind") if request.method == "POST" else ""
-    lot_form = None
     lot = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id") or request.GET.get("lot"), project=project) if request.POST.get("lot_id") or request.GET.get("lot") else None
     item = None
     if request.GET.get("deliverable"):
@@ -415,39 +441,22 @@ def project_deliverables(request, project_id):
             messages.error(request, "Saisissez une date de livraison valide.")
             return redirect("project_deliverables", project_id=project.pk)
         if action == "delete":
-            if kind == "lot":
-                lot.delete()
-            elif kind == "deliverable":
+            if kind == "deliverable":
                 get_object_or_404(Deliverable, pk=request.POST.get("item_id"), lot__project=project).delete()
             messages.success(request, "Élément supprimé.")
             return redirect("project_deliverables", project_id=project.pk)
-        if kind == "lot":
-            editing_lot = get_object_or_404(ProjectLot, pk=request.POST["item_id"], project=project) if request.POST.get("item_id") else None
-            form = ProjectLotForm(request.POST, instance=editing_lot)
-            if form.is_valid():
-                saved_lot = form.save(commit=False)
-                saved_lot.project = project
-                saved_lot.save()
-                messages.success(request, "Lot enregistré.")
-                return redirect("project_deliverables", project_id=project.pk)
-            lot_form = form
-        else:
-            editing_item = get_object_or_404(Deliverable, pk=request.POST["item_id"], lot__project=project) if request.POST.get("item_id") else None
-            item = editing_item
-            lot = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id"), project=project)
-            form = (DeliverableForm if editing_item else DeliverableCreateForm)(request.POST, instance=editing_item)
-            if form.is_valid():
-                saved_item = form.save(commit=False)
-                saved_item.lot = lot
-                saved_item.save()
-                messages.success(request, "Livrable enregistré.")
-                return redirect("project_deliverables", project_id=project.pk)
+        editing_item = get_object_or_404(Deliverable, pk=request.POST["item_id"], lot__project=project) if request.POST.get("item_id") else None
+        item = editing_item
+        lot = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id"), project=project)
+        form = (DeliverableForm if editing_item else DeliverableCreateForm)(request.POST, instance=editing_item)
+        if form.is_valid():
+            saved_item = form.save(commit=False)
+            saved_item.lot = lot
+            saved_item.save()
+            messages.success(request, "Livrable enregistré.")
+            return redirect("project_deliverables", project_id=project.pk)
     else:
         form = DeliverableForm(instance=item) if item else None
-    if request.method == "POST" and kind == "lot" and request.POST.get("item_id"):
-        editing_lot = get_object_or_404(ProjectLot, pk=request.POST["item_id"], project=project)
-    else:
-        editing_lot = get_object_or_404(ProjectLot, pk=request.GET["edit_lot"], project=project) if request.GET.get("edit_lot") else None
     form_errors = bool(request.method == "POST" and kind == "deliverable" and not item)
     lots = list(project.lots.prefetch_related("deliverables", "phases", "milestones"))
     lot_tabs = []
@@ -459,11 +468,51 @@ def project_deliverables(request, project_id):
             "validation": [d for d in lot_deliverables if d.status == Deliverable.Status.VALIDATION],
             "delivered": [d for d in lot_deliverables if d.status == Deliverable.Status.DELIVERED],
         })
-    active_lot_id = lot.pk if lot else editing_lot.pk if editing_lot else None
+    active_lot_id = lot.pk if lot else None
     if not active_lot_id and lots:
         active_lot_id = lots[0].pk
-    context = {"selected_project": project, "active_module": "deliverables", "lots": lots, "lot_tabs": lot_tabs, "active_lot_id": active_lot_id, "lot_form": lot_form or ProjectLotForm(instance=editing_lot), "editing_lot": editing_lot, "deliverable_form": form if request.method == "POST" and kind == "deliverable" else DeliverableForm(instance=item), "new_deliverable_form": form if form_errors else DeliverableCreateForm(), "editing_deliverable": item, "editing_deliverable_lot": lot, "deliverable_form_errors": form_errors, "delivery_form": delivery_form if request.method == "POST" and action == "deliver" else DeliverableDeliveryForm()}
+    context = {"selected_project": project, "active_module": "deliverables", "lots": lots, "lot_tabs": lot_tabs, "active_lot_id": active_lot_id, "deliverable_form": form if request.method == "POST" and kind == "deliverable" else DeliverableForm(instance=item), "new_deliverable_form": form if form_errors else DeliverableCreateForm(), "editing_deliverable": item, "editing_deliverable_lot": lot, "deliverable_form_errors": form_errors, "delivery_form": delivery_form if request.method == "POST" and action == "deliver" else DeliverableDeliveryForm()}
     return render(request, "actions/project_deliverables.html", context)
+
+
+def project_lots(request, project_id):
+    project = get_object_or_404(Project, pk=project_id)
+    return_to = request.POST.get("return_to", request.GET.get("return", "planning"))
+    if return_to not in {"planning", "deliverables"}:
+        return_to = "planning"
+    return_url = reverse("project_deliverables" if return_to == "deliverables" else "project_planning", args=[project.pk])
+    editing_lot = None
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        if action == "delete":
+            lot = get_object_or_404(ProjectLot, pk=request.POST.get("lot_id"), project=project)
+            lot.delete()
+            messages.success(request, "Lot et éléments associés supprimés.")
+            return redirect(f"{return_url}?lots_updated=1")
+        editing_lot = get_object_or_404(ProjectLot, pk=request.POST.get("item_id"), project=project) if request.POST.get("item_id") else None
+        form = ProjectLotForm(request.POST, instance=editing_lot)
+        if form.is_valid():
+            is_new_lot = editing_lot is None
+            lot = form.save(commit=False)
+            lot.project = project
+            lot.save()
+            if is_new_lot:
+                ProjectPlan.objects.get_or_create(lot=lot, name="Planning")
+            messages.success(request, "Lot enregistré.")
+            return redirect(f"{return_url}?lot={lot.pk}")
+    else:
+        editing_lot = get_object_or_404(ProjectLot, pk=request.GET.get("edit_lot"), project=project) if request.GET.get("edit_lot") else None
+        form = ProjectLotForm(instance=editing_lot)
+    context = {
+        "selected_project": project,
+        "active_module": "planning" if return_to == "planning" else "deliverables",
+        "return_to": return_to,
+        "return_url": return_url,
+        "lots": project.lots.all(),
+        "editing_lot": editing_lot,
+        "lot_form": form,
+    }
+    return render(request, "actions/project_lots.html", context)
 
 
 def jira_export(request, project_id):
@@ -1661,7 +1710,7 @@ def export_flash_report_pdf(request, pk):
     from reportlab.lib.units import mm
     from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots", "planning_lots__phases", "planning_lots__milestones"), pk=pk)
+    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots", "planning_plans__phases", "planning_plans__milestones", "planning_plans__lot"), pk=pk)
     project = report.project
     risks = list(project.risks.prefetch_related("comments").all())
     remediation_actions = list(
@@ -1915,26 +1964,45 @@ def export_flash_report_pdf(request, pk):
         ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
     ]))
     story.append(indicator_table)
-    planning_lots = report.planning_lots.all()
-    if planning_lots:
+    planning_plans = report.planning_plans.all()
+    if planning_plans:
         story.append(section_heading("Plannings des lots"))
-        for lot in planning_lots:
-            story.append(para(safe_text(lot.name), "FieldHeading"))
+        for plan in planning_plans:
+            story.append(para(safe_text(f"{plan.lot.name} — {plan.name}"), "FieldHeading"))
             planning_rows = []
-            for phase in lot.phases.all():
+            def report_planning_date(target, estimated):
+                if report.planning_gantt_date_mode == FlashReport.PlanningGanttDateMode.ESTIMATED:
+                    value = estimated or target
+                    return value.strftime("%d/%m/%Y") if value else "—"
+                target_text = target.strftime("%d/%m/%Y") if target else "—"
+                if report.planning_gantt_date_mode == FlashReport.PlanningGanttDateMode.CURRENT and estimated and estimated != target:
+                    return f"{target_text} (cible) / {estimated.strftime('%d/%m/%Y')} (estimé)"
+                return target_text
+
+            for phase in plan.phases.all():
+                phase_name = safe_text(phase.name)
+                if report.planning_gantt_color_mode == FlashReport.PlanningGanttColorMode.CUSTOM:
+                    phase_name = Paragraph(f'<font color="{phase.color}">{escape(phase_name)}</font>', styles["TableText"])
+                else:
+                    phase_name = para(phase_name, "TableText")
                 planning_rows.append([
-                    para("Phase", "TableText"), para(safe_text(phase.name), "TableText"),
-                    para(phase.start_date.strftime("%d/%m/%Y"), "TableText"),
-                    para(phase.end_date.strftime("%d/%m/%Y"), "TableText"), para(safe_text(phase.get_status_display()), "TableText"),
+                    para("Phase", "TableText"), phase_name,
+                    para(report_planning_date(phase.start_date, phase.estimated_start_date), "TableText"),
+                    para(report_planning_date(phase.end_date, phase.estimated_end_date), "TableText"), para(safe_text(phase.get_status_display()), "TableText"),
                 ])
-            for milestone in lot.milestones.all():
+            for milestone in plan.milestones.all():
+                milestone_name = safe_text(milestone.name)
+                if report.planning_gantt_color_mode == FlashReport.PlanningGanttColorMode.CUSTOM:
+                    milestone_name = Paragraph(f'<font color="{milestone.color}">{escape(milestone_name)}</font>', styles["TableText"])
+                else:
+                    milestone_name = para(milestone_name, "TableText")
                 planning_rows.append([
-                    para("Jalon", "TableText"), para(safe_text(milestone.name), "TableText"),
-                    para("—", "TableText"), para(milestone.due_date.strftime("%d/%m/%Y"), "TableText"),
+                    para("Jalon", "TableText"), milestone_name,
+                    para("—", "TableText"), para(report_planning_date(milestone.due_date, milestone.estimated_due_date), "TableText"),
                     para(safe_text(milestone.get_status_display()), "TableText"),
                 ])
             if not planning_rows:
-                planning_rows.append([para("Aucune phase ni jalon dans ce lot.", "TableText"), "", "", "", ""])
+                planning_rows.append([para("Aucune phase ni jalon dans ce planning.", "TableText"), "", "", "", ""])
             planning_table = Table(
                 [[para(label, "TableHeader") for label in ("Élément", "Nom", "Début", "Fin / échéance", "Statut")] , *planning_rows],
                 colWidths=[usable_width * fraction for fraction in (.12, .38, .16, .19, .15)], repeatRows=1, hAlign="LEFT",
@@ -2156,19 +2224,21 @@ def flash_report_jira_data(report):
 
 
 def export_flash_report_html(request, pk, preview=False):
-    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots", "planning_lots__phases", "planning_lots__milestones"), pk=pk)
-    planning_lots = list(report.planning_lots.all())
+    report = get_object_or_404(FlashReport.objects.select_related("project").prefetch_related("jira_snapshots", "planning_plans__phases", "planning_plans__milestones", "planning_plans__lot"), pk=pk)
+    planning_plans = list(report.planning_plans.all())
     planning_gantts = []
     plotly_loaded = False
-    for lot in planning_lots:
-        phases = list(lot.phases.all())
-        milestones = list(lot.milestones.all())
+    for plan in planning_plans:
+        phases = list(plan.phases.all())
+        milestones = list(plan.milestones.all())
         gantt_html = build_planning_gantt(
             phases, milestones, include_plotlyjs="cdn" if not plotly_loaded else False,
+            color_mode=report.planning_gantt_color_mode,
+            date_mode=report.planning_gantt_date_mode,
         )
         if gantt_html:
             plotly_loaded = True
-        planning_gantts.append({"lot": lot, "gantt_html": gantt_html})
+        planning_gantts.append({"lot": plan.lot, "plan": plan, "gantt_html": gantt_html})
     risks = list(report.project.risks.prefetch_related("comments").all())
     impact_levels = [Risk.Impact.CRITICAL, Risk.Impact.HIGH, Risk.Impact.MODERATE, Risk.Impact.LOW]
     probability_levels = [Risk.Probability.LOW, Risk.Probability.MODERATE, Risk.Probability.HIGH, Risk.Probability.CRITICAL]
@@ -2358,6 +2428,102 @@ def export_excel(request, project_id):
     response = HttpResponse(buffer.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = f'attachment; filename="RIDA-{slugify(project.name) or "projet"}.xlsx"'
     return response
+
+
+def _project_export_response(workbook, filename):
+    buffer = BytesIO()
+    workbook.save(buffer)
+    response = HttpResponse(buffer.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="{filename}.xlsx"'
+    return response
+
+
+def _export_sheet(workbook, title, headers, rows):
+    from openpyxl.styles import Alignment, Font, PatternFill
+    sheet = workbook.active if workbook.active.title == "Sheet" else workbook.create_sheet()
+    sheet.title = title[:31]
+    sheet.append(headers)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="343B56")
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
+    for row in rows:
+        sheet.append([str(value) if isinstance(value, (dict, list, tuple)) else value for value in row])
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    sheet.sheet_view.showGridLines = False
+    for column in sheet.columns:
+        letter = column[0].column_letter
+        width = min(60, max(14, max((len(str(cell.value or "")) for cell in column), default=12) + 2))
+        sheet.column_dimensions[letter].width = width
+        for cell in column[1:]:
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+    return sheet
+
+
+def project_exports(request, project_id):
+    project = get_object_or_404(Project, pk=project_id)
+    return render(request, "actions/project_exports.html", {
+        "selected_project": project,
+        "snapshots": JiraExportSnapshot.objects.filter(project=project),
+    })
+
+
+def project_export_download(request, project_id, export_type):
+    from openpyxl import Workbook
+    project = get_object_or_404(Project, pk=project_id)
+    workbook = Workbook()
+    if export_type == "planning":
+        phases = ProjectPhase.objects.filter(project=project).select_related("lot", "planning").order_by("start_date", "id")
+        milestones = ProjectMilestone.objects.filter(project=project).select_related("lot", "planning").order_by("due_date", "id")
+        records = [(p.start_date, ["Phase", p.lot.name, p.planning.name, p.name, p.start_date, p.end_date, p.estimated_start_date, p.estimated_end_date, p.status]) for p in phases]
+        records += [(m.due_date, ["Jalon", m.lot.name, m.planning.name, m.name, m.due_date, m.due_date, m.estimated_due_date, m.estimated_due_date, m.status]) for m in milestones]
+        records.sort(key=lambda row: (row[0], row[1][0], row[1][3]))
+        _export_sheet(workbook, "Phases et jalons", ["Type", "Lot", "Planning", "Nom", "Date cible début / échéance", "Date cible fin", "Date estimée début / échéance", "Date estimée fin", "Statut"], [r[1] for r in records])
+    elif export_type == "deliverables":
+        objects = Deliverable.objects.filter(lot__project=project).select_related("lot").order_by("lot__name", "name")
+        fields = [f for f in Deliverable._meta.concrete_fields]
+        headers = [f.verbose_name.title() for f in fields]
+        rows = [[(obj.lot.name if f.name == "lot" else getattr(obj, f.attname)) for f in fields] for obj in objects]
+        _export_sheet(workbook, "Livrables", headers, rows)
+    else:
+        model_map = {"risks": (Risk, Risk.objects.filter(project=project)), "rida": (Entry, Entry.objects.filter(project=project)), "todo": (TodoTask, TodoTask.objects.filter(project=project))}
+        if export_type not in model_map:
+            return HttpResponse(status=404)
+        model, objects = model_map[export_type]
+        fields = list(model._meta.concrete_fields)
+        headers = [f.verbose_name.title() for f in fields]
+        rows = []
+        for obj in objects.order_by("pk"):
+            row = [getattr(obj, f.attname) for f in fields]
+            if model is Entry:
+                row.append(", ".join(obj.risks.order_by("reference").values_list("reference", flat=True)))
+            rows.append(row)
+        if model is Entry:
+            headers.append("Risques associés")
+        _export_sheet(workbook, {"risks": "Risques", "rida": "RIDA", "todo": "ToDo"}[export_type], headers, rows)
+    return _project_export_response(workbook, f"{export_type}-{slugify(project.name) or 'projet'}")
+
+
+def project_snapshot_export(request, project_id, snapshot_id):
+    from openpyxl import Workbook
+    project = get_object_or_404(Project, pk=project_id)
+    snapshot = get_object_or_404(JiraExportSnapshot, pk=snapshot_id, project=project)
+    data = snapshot.data or {}
+    workbook = Workbook()
+    groups = data.get("result_groups", [])
+    _export_sheet(workbook, "Par issue", ["Clé", "Résumé", "Labels", "Réel (j)", "Original (j)", "Reste (j)", "Atterrissage (j)", "Delta (j)"], [[g.get("key", ""), g.get("summary", ""), ", ".join(g.get("labels") or []), g.get("actual_days", 0), g.get("original_estimate_days", 0), g.get("remaining_estimate_days", 0), g.get("landing_days", 0), g.get("delta_days", 0)] for g in groups])
+    labels = {}
+    sold = data.get("label_sold_days", {})
+    for group in groups:
+        for label in group.get("labels") or ["Sans label"]:
+            row = labels.setdefault(label, [label, sold.get(label, ""), 0, 0, 0, 0, 0])
+            for i, key in enumerate(("original_estimate_days", "actual_days", "remaining_estimate_days", "landing_days", "delta_days"), 2):
+                row[i] += group.get(key, 0)
+    for row in labels.values():
+        row.append(row[5] - float(row[1]) if row[1] not in ("", None) else None)
+    _export_sheet(workbook, "Par label", ["Label", "Vendu (j)", "Original (j)", "Réel (j)", "Reste (j)", "Atterrissage (j)", "Delta original (j)", "Delta vendu (j)"], labels.values())
+    return _project_export_response(workbook, f"snapshot-{slugify(snapshot.name) or snapshot.pk}")
 
 
 def create_project(request):

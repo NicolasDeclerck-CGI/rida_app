@@ -359,6 +359,15 @@ class RiskComment(models.Model):
 
 
 class FlashReport(models.Model):
+    class PlanningGanttColorMode(models.TextChoices):
+        PROGRESS = "progress", "Avancement"
+        CUSTOM = "custom", "Couleurs personnalisées"
+
+    class PlanningGanttDateMode(models.TextChoices):
+        CURRENT = "current", "Cible et estimé"
+        TARGET = "target", "Uniquement la cible"
+        ESTIMATED = "estimated", "Uniquement l’estimé"
+
     class JiraConsolidation(models.TextChoices):
         NONE = "none", "Aucune"
         PARENT = "parent", "Par issue parente"
@@ -378,7 +387,9 @@ class FlashReport(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="flash_reports", verbose_name="Projet")
     created_at = models.DateTimeField("Créé le", auto_now_add=True)
     jira_snapshots = models.ManyToManyField("JiraExportSnapshot", blank=True, related_name="flash_reports", verbose_name="Snapshots Jira")
-    planning_lots = models.ManyToManyField("ProjectLot", blank=True, related_name="flash_reports", verbose_name="Lots de planning affichés")
+    planning_plans = models.ManyToManyField("ProjectPlan", blank=True, related_name="flash_reports", verbose_name="Plannings affichés")
+    planning_gantt_color_mode = models.CharField("Couleurs du Gantt de planning", max_length=10, choices=PlanningGanttColorMode.choices, default=PlanningGanttColorMode.PROGRESS)
+    planning_gantt_date_mode = models.CharField("Dates du Gantt de planning", max_length=10, choices=PlanningGanttDateMode.choices, default=PlanningGanttDateMode.CURRENT)
     jira_consolidation = models.CharField("Consolidation Jira affichée", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.NONE)
     title = models.CharField("Titre", max_length=200)
     report_date = models.DateField("Date", default=timezone.localdate)
@@ -424,9 +435,13 @@ class ProjectPhase(models.Model):
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="phases", verbose_name="Projet")
     lot = models.ForeignKey("ProjectLot", on_delete=models.CASCADE, related_name="phases", verbose_name="Lot")
+    planning = models.ForeignKey("ProjectPlan", on_delete=models.CASCADE, related_name="phases", verbose_name="Planning")
     name = models.CharField("Nom", max_length=180)
     start_date = models.DateField("Date de début")
     end_date = models.DateField("Date de fin")
+    estimated_start_date = models.DateField("Début estimé", null=True, blank=True)
+    estimated_end_date = models.DateField("Fin estimée", null=True, blank=True)
+    color = models.CharField("Couleur personnalisée", max_length=7, default="#6366f1")
     status = models.CharField("Statut", max_length=10, choices=Status.choices, default=Status.STARTING)
 
     class Meta:
@@ -437,6 +452,12 @@ class ProjectPhase(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            self.estimated_start_date = self.estimated_start_date or self.start_date
+            self.estimated_end_date = self.estimated_end_date or self.end_date
+        super().save(*args, **kwargs)
+
 
 class ProjectMilestone(models.Model):
     class Status(models.TextChoices):
@@ -445,8 +466,11 @@ class ProjectMilestone(models.Model):
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="milestones", verbose_name="Projet")
     lot = models.ForeignKey("ProjectLot", on_delete=models.CASCADE, related_name="milestones", verbose_name="Lot")
+    planning = models.ForeignKey("ProjectPlan", on_delete=models.CASCADE, related_name="milestones", verbose_name="Planning")
     name = models.CharField("Nom", max_length=180)
     due_date = models.DateField("Échéance")
+    estimated_due_date = models.DateField("Échéance estimée", null=True, blank=True)
+    color = models.CharField("Couleur personnalisée", max_length=7, default="#f59e0b")
     status = models.CharField("Statut", max_length=10, choices=Status.choices, default=Status.UPCOMING)
 
     class Meta:
@@ -456,6 +480,11 @@ class ProjectMilestone(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.estimated_due_date is None:
+            self.estimated_due_date = self.due_date
+        super().save(*args, **kwargs)
 
 class ProjectLot(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="lots", verbose_name="Projet")
@@ -468,6 +497,19 @@ class ProjectLot(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ProjectPlan(models.Model):
+    lot = models.ForeignKey(ProjectLot, on_delete=models.CASCADE, related_name="plannings", verbose_name="Lot")
+    name = models.CharField("Nom du planning", max_length=180)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "planning"
+        verbose_name_plural = "plannings"
+
+    def __str__(self):
+        return f"{self.lot.name} — {self.name}"
 
 
 class Deliverable(models.Model):

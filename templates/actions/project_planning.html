@@ -3,10 +3,12 @@
 {% block title %}Planning · {{ selected_project.name }}{% endblock %}
 {% block content %}
 <style>
-  .planning-table .field{padding:.35rem .5rem;font-size:.75rem;min-height:2rem;border-radius:.45rem}
+  .planning-name-input{width:10rem}
+  .planning-table .field{min-width:0;width:100%;padding:.25rem .3rem;font-size:.7rem;min-height:1.9rem;border-radius:.45rem}
   .planning-resizable-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
   [data-gantt-plotly] .plotly-graph-div{width:100%!important;max-width:100%}
-  [data-mermaid-svg] svg{width:100%;height:auto;max-width:none}
+
+  [data-gantt-panel]:fullscreen{width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:#fff}[data-gantt-panel]:fullscreen>[data-gantt-plotly]{flex:1;min-height:0;height:auto;overflow:auto}[data-gantt-panel]:fullscreen>[data-gantt-plotly] .plotly-graph-div{height:100%!important}
   .planning-resize-handle{display:none}
   @media(min-width:1280px){.planning-resizable-layout{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);align-items:stretch}.planning-resize-handle{position:relative;display:flex;align-items:center;justify-content:center;cursor:col-resize;touch-action:none;user-select:none}.planning-resize-handle:before{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1px solid #cbd5e1}.planning-resize-handle:focus-visible{outline:2px solid #6366f1;outline-offset:2px;border-radius:6px}.planning-resize-grip{position:relative;z-index:1;width:4px;height:42px;border-radius:999px;background:#94a3b8;transition:background .15s}.planning-resize-handle:hover .planning-resize-grip,.planning-resize-handle:focus-visible .planning-resize-grip{background:#6366f1}}
 </style>
@@ -14,48 +16,45 @@
   <h1 class="text-3xl font-semibold tracking-tight text-slate-800">Planning</h1>
   <p class="mt-2 text-sm text-slate-500">Phases et jalons de {{ selected_project.name }}.</p>
 </section>
-<section class="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
-  <h2 class="font-semibold text-slate-800">{% if editing_lot %}Modifier le lot{% else %}Nouveau lot{% endif %}</h2>
-  <form method="post" class="mt-3 flex flex-wrap items-start gap-3">{% csrf_token %}<input type="hidden" name="kind" value="lot"><input type="hidden" name="action" value="save">{% if editing_lot %}<input type="hidden" name="item_id" value="{{ editing_lot.pk }}">{% endif %}
-    <div class="w-full max-w-md">{{ lot_form.name }}{% for error in lot_form.name.errors %}<p class="mt-1 text-xs text-rose-600">{{ error }}</p>{% endfor %}</div><button class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Enregistrer</button>{% if editing_lot %}<a class="px-3 py-2 text-sm text-slate-500" href="{% url 'project_planning' selected_project.pk %}?lot={{ editing_lot.pk }}">Annuler</a>{% endif %}
-  </form>
-  {% if lots %}<div class="mt-4 flex flex-wrap gap-2">{% for lot in lots %}<span class="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700"><span class="px-3 py-1.5 text-slate-700">{{ lot.name }}</span><a href="?lot={{ lot.pk }}&edit_lot={{ lot.pk }}" class="grid h-7 w-7 place-items-center rounded-md text-accent hover:bg-indigo-100" aria-label="Modifier le lot {{ lot.name }}" title="Modifier le lot"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" /></svg></a><form method="post" onsubmit="return confirm('Supprimer ce lot, ses livrables, ses phases et ses jalons ?')">{% csrf_token %}<input type="hidden" name="kind" value="lot"><input type="hidden" name="action" value="delete"><input type="hidden" name="lot_id" value="{{ lot.pk }}"><button class="grid h-7 w-7 place-items-center rounded-md text-rose-600 hover:bg-rose-50" aria-label="Supprimer le lot {{ lot.name }}" title="Supprimer le lot"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673A2.25 2.25 0 0 1 15.916 21.75H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .563c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0C9.16 2.31 8.25 3.294 8.25 4.474v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg></button></form></span>{% endfor %}</div>{% endif %}
-</section>
+
 {% if planning_tabs %}
 <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-  <div class="flex gap-1 overflow-x-auto border-b border-slate-100 p-2" role="tablist" aria-label="Plannings par lot">{% for tab in planning_tabs %}<button type="button" id="planning-tab-{{ tab.lot.pk }}" role="tab" aria-controls="planning-panel-{{ tab.lot.pk }}" aria-selected="{% if selected_lot.pk == tab.lot.pk %}true{% else %}false{% endif %}" data-planning-tab="{{ tab.lot.pk }}" class="shrink-0 rounded-lg px-4 py-2 text-sm font-medium {% if selected_lot.pk == tab.lot.pk %}bg-indigo-50 text-accent{% else %}text-slate-500 hover:bg-slate-50{% endif %}">{{ tab.lot.name }}</button>{% endfor %}</div>
+  <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-2 py-2"><div class="flex min-w-0 gap-1 overflow-x-auto" role="tablist" aria-label="Plannings par lot">{% for tab in planning_tabs %}<button type="button" id="planning-tab-{{ tab.lot.pk }}" role="tab" aria-controls="planning-panel-{{ tab.lot.pk }}" aria-selected="{% if selected_lot.pk == tab.lot.pk %}true{% else %}false{% endif %}" data-planning-tab="{{ tab.lot.pk }}" class="shrink-0 rounded-lg px-4 py-2 text-sm font-medium {% if selected_lot.pk == tab.lot.pk %}bg-indigo-50 text-accent{% else %}text-slate-500 hover:bg-slate-50{% endif %}">{{ tab.lot.name }}</button>{% endfor %}</div><a href="{% url 'project_lots' selected_project.pk %}?return=planning" class="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent">Gérer les lots</a></div>
   {% for tab in planning_tabs %}<section id="planning-panel-{{ tab.lot.pk }}" role="tabpanel" aria-labelledby="planning-tab-{{ tab.lot.pk }}" data-planning-panel="{{ tab.lot.pk }}" {% if selected_lot.pk != tab.lot.pk %}hidden{% endif %}>
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-3 py-2"><div class="flex min-w-0 flex-wrap gap-1" role="tablist" aria-label="Plannings du lot {{ tab.lot.name }}">{% for plan in tab.plans %}<a href="?lot={{ tab.lot.pk }}&plan={{ plan.pk }}" role="tab" aria-selected="{% if tab.selected_plan.pk == plan.pk %}true{% else %}false{% endif %}" class="rounded-lg px-3 py-1.5 text-xs font-medium {% if tab.selected_plan.pk == plan.pk %}bg-white text-accent shadow-sm{% else %}text-slate-500 hover:bg-white{% endif %}">{{ plan.name }}</a><button type="button" data-rename-plan data-plan-id="{{ plan.pk }}" data-lot-id="{{ tab.lot.pk }}" data-plan-name="{{ plan.name }}" aria-label="Renommer {{ plan.name }}" title="Renommer {{ plan.name }}" class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-white hover:text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" /></svg></button>{% endfor %}</div><form method="post" class="flex shrink-0 flex-nowrap items-center gap-2">{% csrf_token %}<input type="hidden" name="kind" value="planning"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}">{{ planning_create_form.name }}<button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 whitespace-nowrap hover:border-accent hover:text-accent">Créer un planning</button></form></div>
+  <dialog data-rename-plan-dialog class="w-[calc(100%-2rem)] max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/40"><form method="post" class="p-5">{% csrf_token %}<input type="hidden" name="kind" value="rename_plan"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="planning_id"><h2 class="text-lg font-semibold text-slate-800">Renommer le planning</h2><label class="mt-4 block text-sm font-medium text-slate-600">Nom du planning<input data-rename-plan-name name="name" type="text" maxlength="180" required class="field mt-1"></label><div class="mt-5 flex justify-end gap-2"><button type="button" data-close-rename-plan class="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600">Annuler</button><button class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Enregistrer</button></div></form></dialog>
 <div id="planning-resizable-layout-{{ tab.lot.pk }}" data-planning-layout class="planning-resizable-layout" data-storage-key="planning-pane-width-{{ selected_project.pk }}">
   <section class="min-w-0">
     <div class="p-5">
       <p id="planning-autosave-status-{{ tab.lot.pk }}" class="mb-2 min-h-4 text-right text-[11px] text-slate-400" aria-live="polite"></p>
-      <h3 class="mb-3 text-sm font-semibold text-slate-700">Phases</h3>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-semibold text-slate-700">Phases</h3><label class="text-xs font-medium text-slate-600">Dates des champs <select data-phase-date-mode class="field ml-2 w-auto"><option value="target">Cibles</option><option value="estimated">Estimées</option></select></label></div>
       <div class="overflow-x-auto">
-        <div role="table" aria-label="Phases du projet" class="planning-table min-w-[700px]">
-          <div role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Début</span><span role="columnheader">Fin</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
-          {% for row in tab.phase_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell">{{ row.form.name }}{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.start_date }}{% for error in row.form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.end_date }}{% for error in row.form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer la phase" title="Supprimer la phase" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucune phase enregistrée.</p>{% endfor %}
-          <form method="post" role="row" class="grid grid-cols-[minmax(150px,1.3fr)_minmax(120px,1fr)_minmax(120px,1fr)_minmax(120px,1fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><div role="cell">{{ phase_create_form.name }}{% for error in phase_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.start_date }}{% for error in phase_create_form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.end_date }}{% for error in phase_create_form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ phase_create_form.status }}{% for error in phase_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
+        <div role="table" aria-label="Phases du projet" class="planning-table min-w-[620px]">
+          <div role="row" class="grid grid-cols-[minmax(150px,1.5fr)_minmax(105px,.7fr)_minmax(105px,.7fr)_minmax(90px,.55fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Début</span><span role="columnheader">Fin</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
+          {% for row in tab.phase_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(150px,1.5fr)_minmax(105px,.7fr)_minmax(105px,.7fr)_minmax(90px,.55fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="planning_id" value="{{ tab.selected_plan.pk }}"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell"><div class="flex items-center gap-1"><label title="Couleur personnalisée">{{ row.form.color }}</label>{{ row.form.name }}</div>{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell"><div data-date-version="target">{{ row.form.start_date }}</div>{% for error in row.form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ row.form.estimated_start_date }}{% for error in row.form.estimated_start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell"><div data-date-version="target">{{ row.form.end_date }}</div>{% for error in row.form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ row.form.estimated_end_date }}{% for error in row.form.estimated_end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer la phase" title="Supprimer la phase" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucune phase enregistrée.</p>{% endfor %}
+          <form method="post" role="row" class="grid grid-cols-[minmax(150px,1.5fr)_minmax(105px,.7fr)_minmax(105px,.7fr)_minmax(90px,.55fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="phase"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="planning_id" value="{{ tab.selected_plan.pk }}"><div role="cell"><div class="flex items-center gap-1"><label title="Couleur personnalisée">{{ phase_create_form.color }}</label>{{ phase_create_form.name }}</div>{% for error in phase_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell"><div data-date-version="target">{{ phase_create_form.start_date }}</div>{% for error in phase_create_form.start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ phase_create_form.estimated_start_date }}{% for error in phase_create_form.estimated_start_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell"><div data-date-version="target">{{ phase_create_form.end_date }}</div>{% for error in phase_create_form.end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ phase_create_form.estimated_end_date }}{% for error in phase_create_form.estimated_end_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell">{{ phase_create_form.status }}{% for error in phase_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
         </div>
       </div>
 
       <h3 class="mb-3 mt-7 text-sm font-semibold text-slate-700">Jalons</h3>
       <div class="overflow-x-auto">
-        <div role="table" aria-label="Jalons du projet" class="planning-table min-w-[600px]">
-          <div role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Échéance</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
-          {% for row in tab.milestone_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell">{{ row.form.name }}{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.due_date }}{% for error in row.form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer le jalon" title="Supprimer le jalon" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucun jalon enregistré.</p>{% endfor %}
-          <form method="post" role="row" class="grid grid-cols-[minmax(180px,1.5fr)_minmax(140px,1fr)_minmax(130px,1fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><div role="cell">{{ milestone_create_form.name }}{% for error in milestone_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ milestone_create_form.due_date }}{% for error in milestone_create_form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell">{{ milestone_create_form.status }}{% for error in milestone_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
+        <div role="table" aria-label="Jalons du projet" class="planning-table min-w-[500px]">
+          <div role="row" class="grid grid-cols-[minmax(180px,1.8fr)_minmax(110px,.75fr)_minmax(90px,.6fr)_max-content] gap-2 border-b border-slate-200 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span role="columnheader">Nom</span><span role="columnheader">Échéance</span><span role="columnheader">Statut</span><span role="columnheader" class="text-right">Actions</span></div>
+          {% for row in tab.milestone_rows %}<form method="post" role="row" class="grid grid-cols-[minmax(180px,1.8fr)_minmax(110px,.75fr)_minmax(90px,.6fr)_max-content] items-start gap-2 border-b border-slate-100 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="planning_id" value="{{ tab.selected_plan.pk }}"><input type="hidden" name="item_id" value="{{ row.item.pk }}"><div role="cell"><div class="flex items-center gap-1"><label title="Couleur personnalisée">{{ row.form.color }}</label>{{ row.form.name }}</div>{% for error in row.form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell"><div data-date-version="target">{{ row.form.due_date }}</div>{% for error in row.form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ row.form.estimated_due_date }}{% for error in row.form.estimated_due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell">{{ row.form.status }}{% for error in row.form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex justify-end"><button type="submit" name="action" value="delete" aria-label="Supprimer le jalon" title="Supprimer le jalon" class="rounded-md p-1 text-rose-600 hover:bg-rose-50" formnovalidate><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12m-10 0 .7 12h6.6L16 7m-6-3h4l1 3H9l1-3Zm1 6v6m2-6v6" /></svg></button></div></form>{% empty %}<p class="border-b border-slate-100 px-2 py-4 text-sm text-slate-500">Aucun jalon enregistré.</p>{% endfor %}
+          <form method="post" role="row" class="grid grid-cols-[minmax(180px,1.8fr)_minmax(110px,.75fr)_minmax(90px,.6fr)_max-content] items-start gap-2 bg-slate-50/70 px-2 py-3">{% csrf_token %}<input type="hidden" name="kind" value="milestone"><input type="hidden" name="lot_id" value="{{ tab.lot.pk }}"><input type="hidden" name="planning_id" value="{{ tab.selected_plan.pk }}"><div role="cell"><div class="flex items-center gap-1"><label title="Couleur personnalisée">{{ milestone_create_form.color }}</label>{{ milestone_create_form.name }}</div>{% for error in milestone_create_form.name.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell"><div data-date-version="target">{{ milestone_create_form.due_date }}</div>{% for error in milestone_create_form.due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}<div data-date-version="estimated" hidden>{{ milestone_create_form.estimated_due_date }}{% for error in milestone_create_form.estimated_due_date.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div></div><div role="cell">{{ milestone_create_form.status }}{% for error in milestone_create_form.status.errors %}<p class="mt-1 text-[11px] text-rose-600">{{ error }}</p>{% endfor %}</div><div role="cell" class="flex items-center justify-end"></div></form>
         </div>
       </div>
     </div>
   </section>
   <div id="planning-resize-handle-{{ tab.lot.pk }}" class="planning-resize-handle" role="separator" aria-label="Redimensionner la largeur entre la liste et le Gantt" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" tabindex="0"><span class="planning-resize-grip" aria-hidden="true"></span></div>
-  <section class="min-w-0">
-  <div class="border-b border-slate-100 px-5 py-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-slate-800">Gantt</h2><p class="mt-1 text-xs text-slate-500">Les phases suivent leurs dates et les jalons leur échéance.</p></div>{% if tab.gantt_html %}<div class="flex flex-wrap items-center gap-2"><div class="flex gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Mode d’affichage du Gantt"><button type="button" data-gantt-view="plotly" aria-pressed="true" class="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-accent shadow-sm">Plotly</button><button type="button" data-gantt-view="mermaid" aria-pressed="false" class="rounded-md px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-accent">Mermaid</button></div><button type="button" data-gantt-export="plotly" data-export-filename="Planning-{{ selected_project.name }}-{{ tab.lot.name }}" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent" aria-label="Exporter le Gantt en PNG" title="Exporter le Gantt affiché en PNG"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3.75v10.5m0 0 4.5-4.5m-4.5 4.5-4.5-4.5M4.5 16.5v2.25A1.5 1.5 0 0 0 6 20.25h12a1.5 1.5 0 0 0 1.5-1.5V16.5" /></svg>Exporter en PNG</button></div>{% endif %}</div></div>
-  {% if tab.gantt_html %}<div data-gantt-plotly class="min-w-0 overflow-hidden p-3 sm:p-5">{{ tab.gantt_html|safe }}</div><div id="planning-gantt-container-{{ tab.lot.pk }}" data-gantt-mermaid data-lot-id="{{ tab.lot.pk }}" data-mermaid-source="{{ tab.mermaid_source }}" hidden class="min-w-0 overflow-x-auto p-3 sm:p-5"><div data-mermaid-svg></div></div>{% else %}<div class="px-5 py-12 text-center text-sm text-slate-500">Ajoutez une phase ou un jalon pour afficher le Gantt.</div>{% endif %}
+  <section class="min-w-0" data-gantt-panel>
+  <div class="border-b border-slate-100 px-5 py-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-slate-800">Gantt</h2><p class="mt-1 text-xs text-slate-500">Choisissez le code couleur et les dates à afficher.</p></div><div class="flex flex-wrap items-center gap-2"><label class="text-xs text-slate-600">Couleurs <select data-gantt-color-mode class="field w-auto"><option value="progress">Avancement</option><option value="custom">Personnalisées</option></select></label><label class="text-xs text-slate-600">Dates Gantt <select data-gantt-date-mode class="field w-auto"><option value="current">Cible et estimé</option><option value="target">Uniquement la cible</option><option value="estimated">Uniquement estimé</option></select></label></div>{% if tab.gantt_html %}<div class="flex flex-wrap items-center gap-2"><button type="button" data-gantt-fullscreen class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent" aria-label="Afficher le Gantt en plein écran" title="Afficher le Gantt en plein écran">Plein écran</button><button type="button" data-gantt-export="plotly" data-export-filename="Planning-{{ selected_project.name }}-{{ tab.lot.name }}-{{ tab.selected_plan.name }}" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent" aria-label="Exporter le Gantt en PNG" title="Exporter le Gantt affiché en PNG"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3.75v10.5m0 0 4.5-4.5m-4.5 4.5-4.5-4.5M4.5 16.5v2.25A1.5 1.5 0 0 0 6 20.25h12a1.5 1.5 0 0 0 1.5-1.5V16.5" /></svg>Exporter en PNG</button></div>{% endif %}</div></div>
+  {% if tab.gantt_html %}<div data-gantt-plotly class="min-w-0 overflow-hidden p-3 sm:p-5">{{ tab.gantt_html|safe }}</div>{% else %}<div class="px-5 py-12 text-center text-sm text-slate-500">Ajoutez une phase ou un jalon pour afficher le Gantt.</div>{% endif %}
 </section>
 </div>
   </section>{% endfor %}
 </div>
+{% else %}<section class="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-soft"><p class="text-sm text-slate-500">Aucun lot dans ce projet.</p><a href="{% url 'project_lots' selected_project.pk %}?return=planning" class="mt-3 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Gérer les lots</a></section>
 {% endif %}
 <script>
 (() => {
@@ -127,6 +126,17 @@
 </script>
 <script>
 (() => {
+  document.querySelectorAll('[data-phase-date-mode]').forEach((select) => {
+    const updateDateVersion = () => select.closest('[data-planning-panel]').querySelectorAll('[data-date-version]').forEach((field) => { field.hidden = field.dataset.dateVersion !== select.value; });
+    select.addEventListener('change', updateDateVersion);
+    updateDateVersion();
+  });
+  const colorMode = document.querySelector('[data-gantt-color-mode]');
+  const ganttDateMode = document.querySelector('[data-gantt-date-mode]');
+  const params = new URLSearchParams(window.location.search);
+  if (colorMode) colorMode.value = params.get('color_mode') || 'progress';
+  if (ganttDateMode) ganttDateMode.value = params.get('gantt_dates') || 'current';
+  [colorMode, ganttDateMode].forEach((select) => select?.addEventListener('change', () => { const next = new URL(window.location.href); next.searchParams.set('color_mode', colorMode.value); next.searchParams.set('gantt_dates', ganttDateMode.value); window.location.href = next.toString(); }));
   const forms = document.querySelectorAll('.planning-table form');
   const states = new WeakMap();
   const setFeedback = (_form, message, isError = false) => {
@@ -156,7 +166,7 @@
     try {
       const response = await fetch(window.location.href, {
         method: 'POST',
-        body: new FormData(form),
+        body: (() => { const data = new FormData(form); data.set('color_mode', colorMode?.value || 'progress'); data.set('gantt_dates', ganttDateMode?.value || 'current'); return data; })(),
         headers: {'X-Requested-With': 'XMLHttpRequest'},
       });
       const result = await response.json();
@@ -171,7 +181,7 @@
         if (plot && window.Plotly && result.figure) {
           await window.Plotly.react(plot, result.figure.data, result.figure.layout, {responsive: true, displayModeBar: false});
         }
-        if (window.updatePlanningMermaidSource) window.updatePlanningMermaidSource(lotId, result.mermaid_source);
+
         setFeedback(form, 'Enregistré');
       }
     } catch (_error) {
@@ -211,133 +221,59 @@
       if (plot && window.Plotly) window.Plotly.Plots.resize(plot);
     });
   });
-  document.querySelectorAll('[data-gantt-view]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const section = button.closest('[data-planning-panel]');
-      const mode = button.dataset.ganttView;
-      const plotlyView = section.querySelector('[data-gantt-plotly]');
-      const mermaidView = section.querySelector('[data-gantt-mermaid]');
-      plotlyView.hidden = mode !== 'plotly';
-      mermaidView.hidden = mode !== 'mermaid';
-      section.querySelectorAll('[data-gantt-view]').forEach((item) => {
-        const selected = item.dataset.ganttView === mode;
-        item.setAttribute('aria-pressed', String(selected));
-        item.classList.toggle('bg-white', selected);
-        item.classList.toggle('shadow-sm', selected);
-        item.classList.toggle('text-accent', selected);
-        item.classList.toggle('text-slate-500', !selected);
-      });
-      section.querySelector('[data-gantt-export]').dataset.ganttExport = mode;
-      if (mode === 'mermaid') window.renderPlanningMermaid?.(mermaidView);
+  document.querySelectorAll('[data-gantt-fullscreen]').forEach((button) => {
+    const panel = button.closest('[data-gantt-panel]');
+    const updateButton = () => {
+      const active = document.fullscreenElement === panel;
+      button.textContent = active ? 'Quitter le plein écran' : 'Plein écran';
+      button.setAttribute('aria-label', active ? 'Quitter le plein écran du Gantt' : 'Afficher le Gantt en plein écran');
+      button.title = button.getAttribute('aria-label');
+      if (active) window.resizePlanningFullscreenGantt(panel);
       else {
-        const plot = plotlyView.querySelector('.js-plotly-plot');
-        if (plot && window.Plotly) window.Plotly.Plots.resize(plot);
+        const plot = panel.querySelector('[data-gantt-plotly] .js-plotly-plot');
+        if (plot?._planningNormalLayout && window.Plotly) {
+          window.Plotly.relayout(plot, plot._planningNormalLayout);
+          delete plot._planningNormalLayout;
+          window.Plotly.Plots.resize(plot);
+        }
+      }
+    };
+    button.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement === panel) await document.exitFullscreen();
+        else await panel.requestFullscreen();
+      } catch (_error) {
+        window.alert('Le mode plein écran n’est pas disponible dans ce navigateur.');
       }
     });
+    document.addEventListener('fullscreenchange', updateButton);
+    window.addEventListener('resize', () => window.resizePlanningFullscreenGantt(panel));
+  });
+  document.querySelectorAll('[data-rename-plan]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const panel = button.closest('[data-planning-panel]');
+      const dialog = panel?.querySelector('[data-rename-plan-dialog]');
+      if (!dialog) return;
+      dialog.querySelector('[name="planning_id"]').value = button.dataset.planId;
+      const nameField = dialog.querySelector('[data-rename-plan-name]');
+      nameField.value = button.dataset.planName;
+      dialog.showModal();
+      nameField.focus();
+    });
+  });
+  document.querySelectorAll('[data-close-rename-plan]').forEach((button) => {
+    button.addEventListener('click', () => button.closest('dialog')?.close());
   });
   document.querySelectorAll('[data-gantt-export]').forEach((button) => {
     button.addEventListener('click', async () => {
       const section = button.closest('[data-planning-panel]');
       const filename = button.dataset.exportFilename.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-      if (button.dataset.ganttExport === 'mermaid') {
-        const container = section.querySelector('[data-gantt-mermaid]');
-        try {
-          await window.downloadPlanningMermaidPng(container, filename);
-        } catch (_error) {
-          window.alert('Impossible de créer l’image PNG Mermaid.');
-        }
-        return;
-      }
       const plot = section.querySelector('[data-gantt-plotly] .js-plotly-plot');
-      if (plot && window.Plotly) window.Plotly.downloadImage(plot, {format: 'png', filename, scale: 2});
+      if (plot && window.Plotly) {
+        const bounds = plot.getBoundingClientRect();
+        window.Plotly.downloadImage(plot, {format: 'png', filename, scale: 2, width: Math.ceil(bounds.width), height: Math.ceil(bounds.height)});
+      }
     });
   });
-</script>
-<script type="module">
-  const mermaidUrl = 'https://cdn.jsdelivr.net/npm/mermaid@13/dist/mermaid.esm.min.mjs';
-  let mermaidPromise;
-  const getMermaid = () => mermaidPromise ??= import(mermaidUrl).then(({default: mermaid}) => {
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: 'base',
-      themeVariables: {
-        taskBkgColor: '#94a3b8',
-        taskBorderColor: '#94a3b8',
-        taskTextColor: '#0f172a',
-        activeTaskBkgColor: '#6366f1',
-        activeTaskBorderColor: '#6366f1',
-        activeTaskTextColor: '#ffffff',
-        doneTaskBkgColor: '#10b981',
-        doneTaskBorderColor: '#10b981',
-        doneTaskTextColor: '#ffffff',
-        todayLineColor: '#e11d48',
-      },
-      gantt: {barHeight: 30, barGap: 14, fontSize: 14},
-    });
-    return mermaid;
-  });
-  window.renderPlanningMermaid = async (container) => {
-    const target = container?.querySelector('[data-mermaid-svg]');
-    if (!target) return;
-    const source = container.dataset.mermaidSource;
-    if (!source) {
-      target.textContent = 'Aucun élément à afficher.';
-      return;
-    }
-    try {
-      const mermaid = await getMermaid();
-      const {svg} = await mermaid.render(`planning-${container.dataset.lotId}-${Date.now()}`, source);
-      target.innerHTML = svg;
-    } catch (_error) {
-      target.textContent = 'Le diagramme Mermaid n’a pas pu être généré.';
-    }
-  };
-  window.updatePlanningMermaidSource = (lotId, source) => {
-    const container = document.getElementById(`planning-gantt-container-${lotId}`);
-    if (!container) return;
-    container.dataset.mermaidSource = source || '';
-    if (!container.hidden) window.renderPlanningMermaid(container);
-  };
-  window.downloadPlanningMermaidPng = async (container, filename) => {
-    if (!container.querySelector('[data-mermaid-svg] svg')) await window.renderPlanningMermaid(container);
-    const sourceSvg = container.querySelector('[data-mermaid-svg] svg');
-    if (!sourceSvg) throw new Error('Mermaid SVG not found');
-    const bounds = sourceSvg.getBoundingClientRect();
-    const viewBox = (sourceSvg.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number);
-    const width = Math.ceil(bounds.width || viewBox[2] || parseFloat(sourceSvg.getAttribute('width')) || 1200);
-    const height = Math.ceil(bounds.height || viewBox[3] || parseFloat(sourceSvg.getAttribute('height')) || 800);
-    const svg = sourceSvg.cloneNode(true);
-    svg.setAttribute('width', String(width));
-    svg.setAttribute('height', String(height));
-    if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    const svgBlob = new Blob([new XMLSerializer().serializeToString(svg)], {type: 'image/svg+xml;charset=utf-8'});
-    const svgUrl = URL.createObjectURL(svgBlob);
-    try {
-      const image = new Image();
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-        image.src = svgUrl;
-      });
-      const scale = 2;
-      const canvas = document.createElement('canvas');
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      const context = canvas.getContext('2d');
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const pngBlob = await new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('PNG conversion failed')), 'image/png'));
-      const pngUrl = URL.createObjectURL(pngBlob);
-      const download = document.createElement('a');
-      download.href = pngUrl;
-      download.download = `${filename}.png`;
-      download.click();
-      setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
-    } finally {
-      URL.revokeObjectURL(svgUrl);
-    }
-  };
 </script>
 {% endblock %}

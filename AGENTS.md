@@ -8,25 +8,35 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 
 - `rida_project/settings.py` : configuration Django, SQLite (`db.sqlite3`), langue française, fuseau `Europe/Paris`, templates et middleware.
 - `rida_project/urls.py` : inclut les routes de l’application à la racine.
-- `actions/models.py` : modèles métier (`Project`, `Entry`, `Risk`, `FlashReport`, `TodoTask`, `Meeting`, `UsefulLink`, `ProjectPhase`, `ProjectMilestone`) et modèles Jira (`JiraFilter`, `JiraParticipantCoefficient`, `JiraExportSnapshot`), avec la logique liée aux dates, références, périodicité et historique.
+- `actions/models.py` : modèles métier (`Project`, `Entry`, `Risk`, `FlashReport`, `TodoTask`, `Meeting`, `UsefulLink`, `ProjectLot`, `ProjectPlan`, `ProjectPhase`, `ProjectMilestone`) et modèles Jira (`JiraFilter`, `JiraParticipantCoefficient`, `JiraExportSnapshot`), avec la logique liée aux dates, références, périodicité et historique.
 - `actions/forms.py` : formulaires Django et filtrage des choix par projet.
 - `actions/views.py` et `actions/urls.py` : vues et routes. Les vues des actions HTMX renvoient des fragments sous `templates/actions/partials/`.
 - `actions/context_processors.py` : données de navigation globale, dont les projets et les liens utiles transverses.
 - `actions/richtext.py` : nettoyage du HTML riche avant stockage.
 - Le Gantt du planning est rendu par Plotly dans `actions/views.py`; ses barres de phase doivent utiliser l’axe de dates du graphique et ses jalons la date d’échéance, sans recalcul de positions CSS. Le graphique suit les changements de largeur du panneau et indique la date courante lorsqu’elle appartient à la période affichée.
+- Le Gantt Plotly du Planning peut s’afficher en plein écran; exporter le PNG selon les dimensions visibles du diagramme. Étiqueter les dates estimées lorsqu’elles s’écartent des cibles, sans indiquer le nombre de jours d’écart, et les centrer verticalement sur les phases et jalons; placer le nom en gras et la date cible du jalon à gauche de son marqueur, empilés sur deux lignes et centrés verticalement. Garder les colonnes de dates et statut du tableau compactes.
+- En vue combinée cible/estimé, garder le nom de phase dans la barre cible et masquer le texte de la barre estimée pour éviter une répétition; conserver le nom en vue estimée seule.
+- Les phases et jalons possèdent une couleur personnalisée hexadécimale. Le Gantt bascule entre les couleurs d’avancement et ces couleurs; il offre aussi les vues combinée, cible seule et estimé seul. Conserver ces réglages après chaque sauvegarde automatique de l’élément.
+- Garder les phases et jalons mélangés dans l’ordre chronologique du Gantt. Dans les lignes d’édition, placer le petit sélecteur de couleur avant le nom de l’élément, sur la même ligne.
+- Dimensionner la hauteur du Gantt selon le nombre de lignes affichées (catégories uniques) afin que les dates estimées superposées ne créent pas d’espace vertical supplémentaire.
+- Garder une marge temporelle minimale de sept jours de chaque côté du Gantt afin que les libellés de jalons aux extrémités restent visibles; borner ces marges à `date.min` et `date.max`.
 - Les exports HTML des flash reports affichent le Gantt Plotly pour chaque lot selectionne; le PDF presente les phases et jalons sous forme de tableau.
 - Borner les décalages de dates du Gantt à `date.min` et `date.max` pour éviter les dépassements pendant le calcul des bornes.
 - Pour remplacer un widget Django a choix, transmettre les choix du champ afin que les options restent visibles.
 - `actions/jira.py` : client Jira REST v2, authentification Bearer via `JIRA_API_TOKEN`, pagination des tickets/worklogs et regroupement par parent.
 - `templates/base.html` : mise en page partagée, navigation latérale, navigation mobile et fil d’Ariane.
+- `actions/static/actions/` : favicon et logo CGI servis par Django staticfiles; ils sont référencés dans `templates/base.html`.
 - `templates/actions/` : pages des modules; `templates/actions/partials/` : fragments HTMX réutilisables.
-- `actions/migrations/` : historique de schéma; les migrations les plus récentes ajoutent notamment le planning, les livrables et les lots partagés (`0031_deliverables.py`, `0032_deliverable_status.py`, `0033_shared_project_lots.py`).
+- `actions/migrations/` : historique de schéma; les migrations récentes ajoutent notamment le planning, les livrables, les lots partagés, les couleurs personnalisées et les options de Gantt des flash reports (`0031_deliverables.py` à `0039_flashreport_gantt_options.py`).
 - `actions/management/commands/` et les JSON associés : chargement des jeux de données eQuest, SLS et Sofinther.
 
 ## Conventions métier
 
 - Le planning est organisé par lot partagé de projet. Le même objet Lot regroupe les livrables, les phases et les jalons; tous les lots apparaissent dans les deux modules. Une phase a un nom, des dates de début et de fin, et un statut; un jalon a un nom, une échéance et un statut. Conserver la validation qui impose une fin de phase égale ou postérieure à son début et synchroniser la liste du lot sélectionné avec le Gantt Plotly.
-- Le même objet Lot regroupe les livrables, phases et jalons. Les lots sont gérés (création, renommage, suppression) depuis Planning et Livrables; supprimer un lot supprime aussi ses éléments associés.
+- Le même objet Lot regroupe les livrables, phases et jalons. La création, le renommage et la suppression des lots se font sur l’écran dédié accessible par « Gérer les lots » depuis les onglets Planning et Livrables; supprimer un lot supprime aussi ses éléments associés.
+- Dans Planning, un lot possède un ou plusieurs `ProjectPlan`; chaque phase et jalon appartient à un plan. Afficher les plans dans une deuxième barre d’onglets sous celle des lots et limiter le tableau/Gantt au plan sélectionné. Les flash reports peuvent sélectionner plusieurs plans de plusieurs lots; leurs exports doivent inclure précisément ces plans.
+- Dans la barre des plans, garder le champ de création compact avec son bouton sur une ligne; l’icône de renommage ouvre une modale avec un formulaire pour modifier le nom.
+- Garder la gestion des lots sur la page commune `project_lots`, accessible depuis la droite des onglets Planning et Livrables; le paramètre de retour conserve le module d’origine.
 - Sur la page Planning, garder la liste et le Gantt côte à côte sur grand écran avec un séparateur redimensionnable; conserver sa largeur par projet dans le stockage local du navigateur et empiler les panneaux sur mobile.
 - Sur la page Planning, enregistrer les changements de champ automatiquement avec un retour d’état sans rechargement; garder la suppression explicite avec un bouton corbeille accessible. Après une mise à jour, actualiser la figure Plotly depuis la réponse serveur.
 - La section Livrables est rattachée à un projet. À la création, un livrable demande uniquement son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées depuis les dates cibles. La livraison réelle est saisie depuis la modale « Livrer », qui passe le statut à Livré. Afficher les livrables dans des onglets par lot; dans chaque onglet, masquer les tableaux de statut vides.
@@ -46,11 +56,13 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - La date de mise à jour du risque est gérée par le modèle, elle n’est pas éditable dans les formulaires. L’historique suit impact, probabilité et tendance.
 - Les champs de texte riche doivent être nettoyés à l’enregistrement avec `sanitize_rich_text`.
 - Garder les exports cohérents avec les contenus visibles et les règles métier : Excel via openpyxl, PDF via ReportLab, et exports PNG côté navigateur lorsqu’ils existent.
+- Le centre d’export de projet fournit des exports Excel complets, non filtrés, des phases/jalons, livrables, risques, RIDA et ToDo, ainsi que la consolidation par issue et label des snapshots Jira figés du projet.
 - Le nom de fichier de l’export HTML d’un flash report suit `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, en utilisant la date du rapport.
 - Les flash reports possèdent une date de création; la liste transverse peut les filtrer par projet et date.
 - Les filtres Jira sont propres à un projet et leur ID est unique dans ce projet. Les coefficients Jira sont globaux à l’application et exprimés en heures par jour; pour le réel, utiliser le coefficient du participant ou 8 h/j par défaut. Convertir Original Estimate et Remaining Estimate avec 8 h/j, calculer l’atterrissage = réel + restant, et le delta = atterrissage − Original Estimate.
 - Un snapshot Jira est rattaché à un projet, porte un nom et conserve les données et conversions au moment de l’export. Son affichage ne relance pas Jira; il peut être renommé ou supprimé depuis le bloc d’export.
 - Un flash report peut référencer plusieurs snapshots Jira du même projet et sélectionner l’affichage par issue parente, par label, les deux ou aucune consolidation. Les exports HTML et PDF reprennent cette sélection pour chaque snapshot à partir des données figées; ils ne relancent pas Jira.
+- Un flash report mémorise le mode de couleur (avancement ou personnalisé) et le mode de dates de son Gantt de planning (cible et estimé, cible seule ou estimé seul). Les exports HTML et PDF respectent ces choix.
 - Les valeurs manuelles « Vendu » sont enregistrées dans les données du snapshot Jira, par label et en jours. Dans l’export HTML du flash report, si au moins une valeur existe, afficher Vendu en première colonne puis conserver Original Estimate; sinon ne pas afficher Vendu.
 - Dans les consolidations Jira par label, conserver le delta par rapport à Original Estimate et afficher aussi le delta par rapport à Vendu lorsqu’une valeur Vendu existe; calculer ce second delta comme atterrissage moins Vendu.
 - L’export HTML des flash reports inclut des icônes SVG pour les indicateurs, la matrice des risques et des badges colorés pour probabilité, impact et tendance. Dans les consolidations Jira, aligner les nombres à droite, colorer le delta et afficher les totaux.
@@ -101,7 +113,9 @@ python manage.py runserver
 
 Les imports de démonstration sont `python manage.py load_initial_data`, `python manage.py load_sls_data` et `python manage.py load_sofinther_data`. Les commandes SLS et Sofinther ignorent le chargement si le projet cible contient déjà des entrées.
 
-- Planning Gantt offers Plotly and Mermaid with PNG export for each view; show phase start/end dates in both views, keep phase names inside Plotly bars, and hide its left label column. Display each milestone due date in both diagrams and keep Mermaid phase colors aligned with Plotly.
-- Flash reports can select one or more planning lots belonging to their project. Include the selected lots' phases and milestones in HTML previews/downloads and PDF exports.
+- Planning Gantt uses Plotly and exports to PNG; show phase start/end dates, keep phase names inside bars, and hide the left label column. Display each milestone due date in the chart.
+- Flash reports can select one or more planning plans belonging to their project, including plans from multiple lots. Include only the selected plans' phases and milestones in HTML previews/downloads and PDF exports.
 
 - Desktop sidebar can be collapsed and expanded from the page header; persist the choice in browser local storage and keep mobile navigation available.
+
+- Les phases du planning ont des dates cibles (start_date, end_date) et estimées (estimated_start_date, estimated_end_date); les jalons ont des dates cibles (due_date) et estimées (estimated_due_date). Initialiser les estimations depuis les cibles à la création et à la migration des données existantes. Un seul sélecteur gouverne les champs des phases et jalons et n’affiche qu’une version à la fois. Dans Plotly, n’afficher les dates estimées que lorsqu’elles diffèrent des cibles, sans indiquer le nombre de jours d’écart.

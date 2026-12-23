@@ -2,6 +2,8 @@
 
 Application Django en français pour suivre plusieurs projets : RIDA, risques, flash reports, tâches ToDo, meetings et liens utiles. L’interface utilise Tailwind CSS via CDN et HTMX pour certaines interactions sans rechargement complet. Les données sont stockées dans SQLite (`db.sqlite3`).
 
+Le favicon et le logo CGI de la navigation commune sont définis dans `actions/static/actions/` pour être servis par Django staticfiles.
+
 ## Export JIRA
 
 L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_URL` (URL de base de l’instance, sans `/` final) et `JIRA_API_TOKEN` (jeton personnel autorisé). Le jeton ne doit pas être ajouté au dépôt. Appliquer les migrations avec `python manage.py migrate`, puis renseigner ces variables dans l’environnement qui exécute Django.
@@ -24,6 +26,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Elle affiche aussi les ToDo ouvertes regroupées par projet et les meetings à venir, triés du plus proche au plus lointain. La page d’accueil d’un projet présente également ses propres meetings à venir sous les raccourcis des modules.
 - Le menu latéral reste disponible sur toutes les pages et donne accès aux projets, aux ToDo transverses, aux meetings transverses, à la liste globale des flash reports et aux liens utiles transverses.
 - Chaque projet a une page d’accueil avec ses informations générales : nom, code projet, client, chef de projet et directeur de projet.
+- Le centre d’export accessible depuis l’accueil du projet propose les exports Excel complets des phases/jalons, livrables, risques, RIDA et ToDo du projet, ainsi qu’une consolidation par issue et par label pour chaque snapshot Jira enregistré.
 - Les espaces accessibles depuis un projet sont le RIDA, les risques, les flash reports et les meetings. Les raccourcis sont compacts; les liens utiles du projet sont affichés dans leur propre bloc.
 
 ### RIDA
@@ -35,11 +38,13 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Export Excel du RIDA. Les fonctions d’import et d’export JSON ne font pas partie de l’interface.
 
 ### Planning
-- Les vues Gantt Plotly et Mermaid peuvent chacune être exportées en PNG depuis la page Planning.
+- Les phases et jalons acceptent une couleur personnalisée avec un sélecteur de couleur et code hexadécimal. Le Gantt propose le code par avancement ou les couleurs personnalisées, et l’affichage combiné cible/estimé, cible uniquement ou estimé uniquement.
+- Chaque flash report peut choisir le code couleur de ses Gantt et l’affichage des dates combinées, cibles seules ou estimées seules; ces choix sont repris dans les exports HTML et PDF.
+- Le Gantt Plotly peut être exporté en PNG depuis la page Planning.
 - Les deux Gantt indiquent les dates de début et de fin aux phases. Plotly place aussi leur nom dans la barre et masque la colonne de noms à gauche.
-- Dans Mermaid, les barres des phases sont plus hautes et reprennent les couleurs d’état de Plotly.
 - Les dates d’échéance des jalons apparaissent directement dans les deux vues Gantt.
-- Le Gantt propose les vues Plotly et Mermaid. Les deux reprennent les phases et jalons du lot sélectionné et se mettent à jour après une modification.
+- Le Gantt Plotly reprend les phases et jalons du planning sélectionné et se met à jour après une modification.
+- Le Gantt peut passer en plein écran; l’export PNG reprend les dimensions du diagramme affiché. Les colonnes de dates et de statut du tableau restent compactes.
 - Le calcul des bornes temporelles du Gantt reste dans la plage de dates supportée, y compris près des limites calendaires.
 
 - Chaque lot partagé d’un projet possède son propre planning composé de phases (nom, dates de début et de fin, statut A débuter / En cours / Terminée) et de jalons (nom, échéance, statut A venir / Validé). Les lots créés dans Livrables sont sélectionnables dans Planning, et ceux créés dans Planning sont disponibles dans Livrables.
@@ -50,7 +55,8 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - À la création, un livrable demande son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées avec les cibles. Les estimations restent modifiables ensuite.
 - La page répartit les éléments en cours, en validation et livrés. Le bouton « Livrer » ouvre une modale pour saisir la date réelle de livraison et passer le statut à « Livré ».
 - Les livrables sont présentés dans un onglet par lot; dans chaque onglet, un tableau de statut n’apparaît que s’il contient des livrables.
-- Les lots peuvent être créés, renommés ou supprimés depuis Planning et Livrables; supprimer un lot supprime aussi ses livrables, phases et jalons. Les livrables se gèrent depuis la page Livrables.
+- Les lots peuvent être créés, renommés ou supprimés depuis l’écran « Gérer les lots », accessible à droite des onglets Planning et Livrables; supprimer un lot supprime aussi ses livrables, phases et jalons. Les livrables se gèrent depuis la page Livrables.
+- La gestion des lots est partagée entre Planning et Livrables; le bouton « Gérer les lots » ouvre la même page et le retour reprend le module depuis lequel elle a été ouverte.
 - La page Planning permet d’ajouter et modifier les éléments dans des tableaux éditables, avec sauvegarde automatique après modification d’un champ; la suppression se fait avec l’icône de corbeille. Le Gantt Plotly s’affiche à droite de la liste, positionne les phases sur leurs dates et les jalons sur leur échéance, suit la largeur du panneau et signale le jour courant lorsqu’il est dans la période représentée. Sur grand écran, la séparation entre les deux panneaux est redimensionnable et le réglage est conservé par projet dans le navigateur.
 
 ### Risques
@@ -65,7 +71,9 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Le menu latéral donne accès à une liste globale des flash reports, filtrable par projet et date de création. Chaque ligne propose la prévisualisation HTML, l’export HTML, la modification et la suppression.
 - Le nom du fichier d’export HTML suit le format `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, avec la date du flash report.
 - Un flash report contient une date, un titre initialisé avec la date du jour, une météo globale, une tendance, une synthèse globale (messages clés et points d’attention) et les indicateurs Planning, Scope, Budget, Qualité, Risques, Équipe, Relation Client et Décisions.
-- Le formulaire propose les lots du projet sous forme de cases à cocher. Dans un flash report, il est possible de sélectionner un ou plusieurs lots du projet pour afficher leurs phases et jalons. La sélection est reprise dans le HTML sous forme de Gantt Plotly et dans le PDF sous forme de tableau des phases et jalons.
+- Chaque lot peut contenir plusieurs plannings, accessibles dans une deuxième barre d’onglets sous les onglets des lots. Les phases et jalons sont rattachés à un planning précis.
+- La barre des plannings permet d’en créer un et de renommer chaque planning depuis l’icône crayon, qui ouvre une modale avec un formulaire; le champ de création reste compact à côté du bouton.
+- Dans un flash report, il est possible de sélectionner plusieurs plannings, y compris sur des lots différents. La sélection est reprise dans le HTML sous forme de Gantt Plotly et dans le PDF sous forme de tableaux des phases et jalons.
 - Les champs de contenu sont en texte riche. Le champ Pilotage a été supprimé.
 - Les exports PDF et HTML contiennent les informations du flash report, les risques et les actions de remédiation identifiées (actions RIDA liées aux risques du projet).
 - L’export PDF reprend la présentation HTML avec les mêmes informations d’en-tête, les indicateurs en cartes sur deux colonnes, les accents indigo, les fonds de risque colorés et les deltas Original/Vendu.
@@ -139,7 +147,7 @@ Pour une base existante après récupération de changements, appliquer les migr
 python manage.py migrate
 ```
 
-La migration `0025_jiraexportsnapshot.py` a ajouté le stockage des snapshots Jira. La migration `0026_flashreportjirasnapshot.py` a ajouté leur association aux flash reports; `0027_flashreportmultijirasnapshots.py` permet d’en associer plusieurs et préserve les liens existants. La migration `0028_project_planning.py` ajoute les phases et jalons du planning projet; `0033_shared_project_lots.py` convertit les lots de livrables en lots partagés et rattache les plannings existants à un lot « Planning ». La migration `0034_flashreportplanninglots.py` ajoute la sélection des lots de planning aux flash reports. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
+La migration `0025_jiraexportsnapshot.py` a ajouté le stockage des snapshots Jira. La migration `0026_flashreportjirasnapshot.py` a ajouté leur association aux flash reports; `0027_flashreportmultijirasnapshots.py` permet d’en associer plusieurs et préserve les liens existants. La migration `0028_project_planning.py` ajoute les phases et jalons du planning projet; `0033_shared_project_lots.py` convertit les lots de livrables en lots partagés. La migration `0034_flashreportplanninglots.py` ajoute la sélection des lots de planning aux flash reports; `0037_multiple_project_plannings.py` ajoute les plannings par lot et reporte les associations des flash reports sur le planning initial de chaque lot. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
 
 ## Dépendances
 
@@ -178,3 +186,8 @@ Ne pas ajouter `db.sqlite3`, `.env`, `venv/` ou `.venv/` au dépôt. Avant de co
 ## Déploiement
 
 La configuration par défaut est destinée au développement local : `DEBUG=True`, clé secrète de développement et hôtes limités à localhost. Avant tout déploiement, configurez une clé secrète privée, `DEBUG=False`, `ALLOWED_HOSTS`, HTTPS et les réglages de sécurité Django adaptés à l’environnement.
+
+### Planning
+- Les phases et jalons conservent leurs dates cibles et ont aussi des dates estimées initialisées depuis la cible. Un sélecteur unique au-dessus des tableaux affiche la version active pour les phases et les jalons.
+- Le Gantt Plotly affiche les dates estimées lorsqu’elles diffèrent des dates cibles, sans calculer ni afficher le nombre de jours d’écart. Les dates estimées sont centrées verticalement sur les phases et jalons. Le nom en gras et la date cible de chaque jalon apparaissent à gauche du marqueur, empilés sur deux lignes et centrés verticalement; sa date estimée a aussi un espacement après le marqueur.
+- Les dates estimées décalées sont étiquetées sur le diagramme : début et fin pour une phase, échéance pour un jalon.
