@@ -18,6 +18,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - La connexion utilise `JIRA_BASE_URL` et `JIRA_API_TOKEN` définies dans l’environnement du serveur. Ne pas enregistrer le jeton dans le dépôt.
 
 ### Portefeuille et projets
+- Sur grand écran, le menu latéral peut être replié ou déplié depuis l’en-tête; ce choix est conservé dans le navigateur.
 
 - La page d’accueil regroupe les actions RIDA en retard et celles qui arrivent à échéance cette semaine, avec une option pour étendre la période à 30 jours. Les actions terminées sont exclues et les résultats sont regroupés par projet.
 - Elle affiche aussi les ToDo ouvertes regroupées par projet et les meetings à venir, triés du plus proche au plus lointain. La page d’accueil d’un projet présente également ses propres meetings à venir sous les raccourcis des modules.
@@ -34,8 +35,14 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Export Excel du RIDA. Les fonctions d’import et d’export JSON ne font pas partie de l’interface.
 
 ### Planning
+- Les vues Gantt Plotly et Mermaid peuvent chacune être exportées en PNG depuis la page Planning.
+- Les deux Gantt indiquent les dates de début et de fin aux phases. Plotly place aussi leur nom dans la barre et masque la colonne de noms à gauche.
+- Dans Mermaid, les barres des phases sont plus hautes et reprennent les couleurs d’état de Plotly.
+- Les dates d’échéance des jalons apparaissent directement dans les deux vues Gantt.
+- Le Gantt propose les vues Plotly et Mermaid. Les deux reprennent les phases et jalons du lot sélectionné et se mettent à jour après une modification.
+- Le calcul des bornes temporelles du Gantt reste dans la plage de dates supportée, y compris près des limites calendaires.
 
-- Chaque projet dispose d’un planning composé de phases (nom, dates de début et de fin, statut A débuter / En cours / Terminée) et de jalons (nom, échéance, statut A venir / Validé).
+- Chaque lot partagé d’un projet possède son propre planning composé de phases (nom, dates de début et de fin, statut A débuter / En cours / Terminée) et de jalons (nom, échéance, statut A venir / Validé). Les lots créés dans Livrables sont sélectionnables dans Planning, et ceux créés dans Planning sont disponibles dans Livrables.
 
 ### Livrables
 
@@ -43,7 +50,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - À la création, un livrable demande son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées avec les cibles. Les estimations restent modifiables ensuite.
 - La page répartit les éléments en cours, en validation et livrés. Le bouton « Livrer » ouvre une modale pour saisir la date réelle de livraison et passer le statut à « Livré ».
 - Les livrables sont présentés dans un onglet par lot; dans chaque onglet, un tableau de statut n’apparaît que s’il contient des livrables.
-- Les lots et leurs livrables peuvent être modifiés ou supprimés depuis la page Livrables du projet.
+- Les lots peuvent être créés, renommés ou supprimés depuis Planning et Livrables; supprimer un lot supprime aussi ses livrables, phases et jalons. Les livrables se gèrent depuis la page Livrables.
 - La page Planning permet d’ajouter et modifier les éléments dans des tableaux éditables, avec sauvegarde automatique après modification d’un champ; la suppression se fait avec l’icône de corbeille. Le Gantt Plotly s’affiche à droite de la liste, positionne les phases sur leurs dates et les jalons sur leur échéance, suit la largeur du panneau et signale le jour courant lorsqu’il est dans la période représentée. Sur grand écran, la séparation entre les deux panneaux est redimensionnable et le réglage est conservé par projet dans le navigateur.
 
 ### Risques
@@ -58,6 +65,7 @@ L’export Jira nécessite les variables d’environnement serveur `JIRA_BASE_UR
 - Le menu latéral donne accès à une liste globale des flash reports, filtrable par projet et date de création. Chaque ligne propose la prévisualisation HTML, l’export HTML, la modification et la suppression.
 - Le nom du fichier d’export HTML suit le format `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, avec la date du flash report.
 - Un flash report contient une date, un titre initialisé avec la date du jour, une météo globale, une tendance, une synthèse globale (messages clés et points d’attention) et les indicateurs Planning, Scope, Budget, Qualité, Risques, Équipe, Relation Client et Décisions.
+- Le formulaire propose les lots du projet sous forme de cases à cocher. Dans un flash report, il est possible de sélectionner un ou plusieurs lots du projet pour afficher leurs phases et jalons. La sélection est reprise dans le HTML sous forme de Gantt Plotly et dans le PDF sous forme de tableau des phases et jalons.
 - Les champs de contenu sont en texte riche. Le champ Pilotage a été supprimé.
 - Les exports PDF et HTML contiennent les informations du flash report, les risques et les actions de remédiation identifiées (actions RIDA liées aux risques du projet).
 - L’export PDF reprend la présentation HTML avec les mêmes informations d’en-tête, les indicateurs en cartes sur deux colonnes, les accents indigo, les fonds de risque colorés et les deltas Original/Vendu.
@@ -131,7 +139,7 @@ Pour une base existante après récupération de changements, appliquer les migr
 python manage.py migrate
 ```
 
-La migration `0025_jiraexportsnapshot.py` a ajouté le stockage des snapshots Jira. La migration `0026_flashreportjirasnapshot.py` a ajouté leur association aux flash reports; `0027_flashreportmultijirasnapshots.py` permet d’en associer plusieurs et préserve les liens existants. La migration `0028_project_planning.py` ajoute les phases et jalons du planning projet. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
+La migration `0025_jiraexportsnapshot.py` a ajouté le stockage des snapshots Jira. La migration `0026_flashreportjirasnapshot.py` a ajouté leur association aux flash reports; `0027_flashreportmultijirasnapshots.py` permet d’en associer plusieurs et préserve les liens existants. La migration `0028_project_planning.py` ajoute les phases et jalons du planning projet; `0033_shared_project_lots.py` convertit les lots de livrables en lots partagés et rattache les plannings existants à un lot « Planning ». La migration `0034_flashreportplanninglots.py` ajoute la sélection des lots de planning aux flash reports. Après récupération de changements, appliquer les migrations avec `python manage.py migrate`.
 
 ## Dépendances
 

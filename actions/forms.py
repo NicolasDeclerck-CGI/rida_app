@@ -2,7 +2,7 @@ from django import forms
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from .models import Client, Comment, Deliverable, DeliverableLot, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+from .models import Client, Comment, Deliverable, ProjectLot, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
 
@@ -89,9 +89,9 @@ class ProjectMilestoneForm(forms.ModelForm):
         }
 
 
-class DeliverableLotForm(forms.ModelForm):
+class ProjectLotForm(forms.ModelForm):
     class Meta:
-        model = DeliverableLot
+        model = ProjectLot
         fields = ["name"]
         widgets = {"name": forms.TextInput(attrs={"class": "field", "placeholder": "Nom du lot"})}
 
@@ -239,7 +239,7 @@ class FlashReportForm(forms.ModelForm):
     class Meta:
         model = FlashReport
         fields = [
-            "title", "report_date", "weather", "trend", "jira_snapshots", "jira_consolidation", "key_messages", "points_attention",
+            "title", "report_date", "weather", "trend", "jira_snapshots", "planning_lots", "jira_consolidation", "key_messages", "points_attention",
             "planning", "scope", "budget", "quality", "risks_summary", "team",
             "client_relation", "decisions",
         ]
@@ -254,8 +254,11 @@ class FlashReportForm(forms.ModelForm):
         project = project or getattr(self.instance, "project", None)
         self.fields["jira_snapshots"].queryset = project.jira_snapshots.all() if project else JiraExportSnapshot.objects.none()
         self.fields["jira_snapshots"].widget.attrs.update({"size": 6})
+        self.fields["planning_lots"].queryset = project.lots.all() if project else ProjectLot.objects.none()
+        self.fields["planning_lots"].widget = forms.CheckboxSelectMultiple(choices=self.fields["planning_lots"].choices)
         for field in self.fields.values():
             field.widget.attrs["class"] = "field"
+        self.fields["planning_lots"].widget.attrs["class"] = "h-4 w-4 rounded border-slate-300 text-indigo-600"
 
     def clean(self):
         cleaned_data = super().clean()

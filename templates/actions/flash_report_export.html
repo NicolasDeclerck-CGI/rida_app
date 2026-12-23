@@ -38,6 +38,7 @@
     {% endfor %}
   </div>
 
+  {% if planning_gantts %}<h2>Plannings des lots</h2>{% for planning in planning_gantts %}<section class="card"><h3>{{ planning.lot.name }}</h3>{% if planning.gantt_html %}{{ planning.gantt_html|safe }}{% else %}<p class="muted">Aucune phase ni jalon dans ce lot.</p>{% endif %}</section>{% endfor %}{% endif %}
   {% for jira_snapshot in jira_data.snapshots %}
     {% if jira_snapshot.show_parent or jira_snapshot.show_label %}<h2>🧩 Consolidation Jira · {{ jira_snapshot.snapshot.name }}</h2>
       {% if jira_snapshot.show_parent %}<h3>Par issue parente</h3><table><thead><tr><th>Issue</th><th>Résumé</th><th class="numeric">Réel (j)</th><th class="numeric">Original (j)</th><th class="numeric">Reste (j)</th><th class="numeric">Atterrissage (j)</th><th class="numeric">Delta Original (j)</th></tr></thead><tbody>

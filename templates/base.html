@@ -9,10 +9,12 @@
   <script>tailwind.config={theme:{extend:{colors:{accent:'#5d5ce2'},fontFamily:{sans:['Inter','ui-sans-serif','system-ui']},boxShadow:{soft:'0 8px 30px rgba(27,39,51,.05)'}}}}</script>
   <style>
     body{background:#f7f8fa;color:#252a31}.field{width:100%;border:1px solid #e1e5eb;border-radius:.65rem;background:white;padding:.65rem .8rem;outline:0;transition:.15s}.field:focus{border-color:#9695ee;box-shadow:0 0 0 3px #5d5ce21c}.field-label{display:block;color:#59636d;font-size:.78rem;font-weight:600;margin-bottom:.4rem}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:.3rem .6rem;font-size:.7rem;font-weight:650;white-space:nowrap}.pill-todo{background:#f0f1f3;color:#69737d}.pill-doing{background:#fff4d8;color:#9c6900}.pill-done{background:#e9f6ef;color:#21845b}.pill-kind{background:#efefff;color:#5554c5}
+    #app-shell{transition:padding-left .2s ease}#main-sidebar{transition:transform .2s ease}html.sidebar-collapsed #app-shell{padding-left:0!important}html.sidebar-collapsed #main-sidebar{transform:translateX(-100%)}
   </style>
+  <script>try{if(localStorage.getItem('pilotage-sidebar-collapsed')==='true')document.documentElement.classList.add('sidebar-collapsed')}catch(_error){}</script>
 </head>
 <body class="min-h-screen font-sans antialiased">
-  <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
+  <aside id="main-sidebar" class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
     <a href="{% url 'index' %}" class="flex h-[76px] shrink-0 items-center gap-3 border-b border-slate-100 px-5"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent font-semibold text-white">R</span><span><span class="block text-sm font-semibold text-slate-800">Pilotage</span><span class="block text-[11px] text-slate-400">Portefeuille projets</span></span></a>
     <nav class="shrink-0 border-b border-slate-100 px-3 py-3" aria-label="Navigation gÃ©nÃ©rale"><a href="{% url 'todo_index' %}" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'todo' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">ToDo transverse</a><a href="{% url 'global_meeting_index' %}" class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'global_meetings' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Meetings</a><a href="{% url 'global_flash_report_index' %}" class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'global_flash_reports' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Flash reports</a></nav>
     <div class="flex items-center justify-between px-5 pb-2 pt-5"><h2 class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Projets</h2><span class="text-[11px] text-slate-400">{{ navigation_projects|length }}</span></div>
@@ -27,7 +29,7 @@
     </section>
     <div class="shrink-0 border-t border-slate-100 p-4"><a href="{% url 'create_project' %}" class="flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600 hover:border-accent hover:text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" /></svg>Nouveau projet</a></div>
   </aside>
-  <div class="min-h-screen lg:pl-64">
+  <div id="app-shell" class="min-h-screen lg:pl-64">
     <div class="border-b border-slate-200 bg-white lg:hidden">
       <div class="flex items-center justify-between px-4 py-3"><a href="{% url 'index' %}" class="flex items-center gap-2 text-sm font-semibold text-slate-700"><span class="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white">R</span>Pilotage</a><a href="{% url 'create_project' %}" class="inline-flex items-center gap-1 text-sm font-medium text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" /></svg>Projet</a></div>
       <nav class="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Navigation et liste des projets"><a href="{% url 'todo_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'todo' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">ToDo</a><a href="{% url 'global_meeting_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'global_meetings' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">Meetings</a><a href="{% url 'global_flash_report_index' %}" class="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium {% if active_module == 'global_flash_reports' %}bg-indigo-100 text-accent{% else %}bg-slate-100 text-slate-600{% endif %}">Flash reports</a><a href="{% url 'global_useful_links_index' %}" class="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">Liens utiles</a><a href="{% url 'create_global_useful_link' %}" aria-label="Ajouter un lien utile transverse" class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-indigo-50 text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" /></svg></a>
@@ -38,6 +40,7 @@
   <main class="mx-auto {% block main_width %}max-w-[1320px]{% endblock %} px-4 py-6 sm:px-7 sm:py-9">
     <header class="mb-9 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600">
+        <button id="sidebar-toggle" type="button" class="hidden h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent lg:grid" aria-label="Replier le menu latéral" aria-controls="main-sidebar" aria-expanded="true" title="Replier le menu latéral"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><rect x="3.75" y="4.5" width="16.5" height="15" rx="2"/><path stroke-linecap="round" d="M9 4.5v15m4-10h3m-3 3h3"/></svg></button>
         <a href="{% url 'index' %}" class="flex items-center gap-3"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent text-white shadow-sm">R</span><span>Projets</span></a>
         {% if selected_project %}<span class="text-slate-300">/</span><a href="{% url 'project_home' selected_project.pk %}" class="hover:text-accent">{{ selected_project.name }}</a>{% endif %}
         {% if active_module == "rida" %}<span class="text-slate-300">/</span><a href="{% url 'rida_index' selected_project.pk %}" class="hover:text-accent">RIDA</a>{% endif %}
@@ -60,6 +63,24 @@
   </main>
   </div>
   <script>
+    (() => {
+      const sidebar = document.getElementById('main-sidebar');
+      const toggle = document.getElementById('sidebar-toggle');
+      if (!sidebar || !toggle) return;
+      const setCollapsed = (collapsed) => {
+        document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
+        sidebar.inert = collapsed;
+        sidebar.setAttribute('aria-hidden', String(collapsed));
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        const label = collapsed ? 'Déplier le menu latéral' : 'Replier le menu latéral';
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+        try { localStorage.setItem('pilotage-sidebar-collapsed', String(collapsed)); } catch (_error) {}
+      };
+      const collapsed = document.documentElement.classList.contains('sidebar-collapsed');
+      setCollapsed(collapsed);
+      toggle.addEventListener('click', () => setCollapsed(!document.documentElement.classList.contains('sidebar-collapsed')));
+    })();
     document.querySelectorAll('[data-toast]').forEach((toast) => {
       const dismiss = () => {
         toast.classList.add('translate-y-2', 'opacity-0');

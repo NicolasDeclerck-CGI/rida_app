@@ -14,15 +14,19 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - `actions/context_processors.py` : données de navigation globale, dont les projets et les liens utiles transverses.
 - `actions/richtext.py` : nettoyage du HTML riche avant stockage.
 - Le Gantt du planning est rendu par Plotly dans `actions/views.py`; ses barres de phase doivent utiliser l’axe de dates du graphique et ses jalons la date d’échéance, sans recalcul de positions CSS. Le graphique suit les changements de largeur du panneau et indique la date courante lorsqu’elle appartient à la période affichée.
+- Les exports HTML des flash reports affichent le Gantt Plotly pour chaque lot selectionne; le PDF presente les phases et jalons sous forme de tableau.
+- Borner les décalages de dates du Gantt à `date.min` et `date.max` pour éviter les dépassements pendant le calcul des bornes.
+- Pour remplacer un widget Django a choix, transmettre les choix du champ afin que les options restent visibles.
 - `actions/jira.py` : client Jira REST v2, authentification Bearer via `JIRA_API_TOKEN`, pagination des tickets/worklogs et regroupement par parent.
 - `templates/base.html` : mise en page partagée, navigation latérale, navigation mobile et fil d’Ariane.
 - `templates/actions/` : pages des modules; `templates/actions/partials/` : fragments HTMX réutilisables.
-- `actions/migrations/` : historique de schéma; les migrations les plus récentes ajoutent notamment le planning et les livrables (`0031_deliverables.py`, `0032_deliverable_status.py`).
+- `actions/migrations/` : historique de schéma; les migrations les plus récentes ajoutent notamment le planning, les livrables et les lots partagés (`0031_deliverables.py`, `0032_deliverable_status.py`, `0033_shared_project_lots.py`).
 - `actions/management/commands/` et les JSON associés : chargement des jeux de données eQuest, SLS et Sofinther.
 
 ## Conventions métier
 
-- Le planning est rattaché à un projet. Une phase a un nom, des dates de début et de fin, et un statut; un jalon a un nom, une échéance et un statut. Conserver la validation qui impose une fin de phase égale ou postérieure à son début et synchroniser la liste avec le Gantt Plotly.
+- Le planning est organisé par lot partagé de projet. Le même objet Lot regroupe les livrables, les phases et les jalons; tous les lots apparaissent dans les deux modules. Une phase a un nom, des dates de début et de fin, et un statut; un jalon a un nom, une échéance et un statut. Conserver la validation qui impose une fin de phase égale ou postérieure à son début et synchroniser la liste du lot sélectionné avec le Gantt Plotly.
+- Le même objet Lot regroupe les livrables, phases et jalons. Les lots sont gérés (création, renommage, suppression) depuis Planning et Livrables; supprimer un lot supprime aussi ses éléments associés.
 - Sur la page Planning, garder la liste et le Gantt côte à côte sur grand écran avec un séparateur redimensionnable; conserver sa largeur par projet dans le stockage local du navigateur et empiler les panneaux sur mobile.
 - Sur la page Planning, enregistrer les changements de champ automatiquement avec un retour d’état sans rechargement; garder la suppression explicite avec un bouton corbeille accessible. Après une mise à jour, actualiser la figure Plotly depuis la réponse serveur.
 - La section Livrables est rattachée à un projet. À la création, un livrable demande uniquement son nom et ses dates cibles de validation et de livraison; les dates estimées sont initialisées depuis les dates cibles. La livraison réelle est saisie depuis la modale « Livrer », qui passe le statut à Livré. Afficher les livrables dans des onglets par lot; dans chaque onglet, masquer les tableaux de statut vides.
@@ -96,3 +100,8 @@ python manage.py runserver
 ```
 
 Les imports de démonstration sont `python manage.py load_initial_data`, `python manage.py load_sls_data` et `python manage.py load_sofinther_data`. Les commandes SLS et Sofinther ignorent le chargement si le projet cible contient déjà des entrées.
+
+- Planning Gantt offers Plotly and Mermaid with PNG export for each view; show phase start/end dates in both views, keep phase names inside Plotly bars, and hide its left label column. Display each milestone due date in both diagrams and keep Mermaid phase colors aligned with Plotly.
+- Flash reports can select one or more planning lots belonging to their project. Include the selected lots' phases and milestones in HTML previews/downloads and PDF exports.
+
+- Desktop sidebar can be collapsed and expanded from the page header; persist the choice in browser local storage and keep mobile navigation available.

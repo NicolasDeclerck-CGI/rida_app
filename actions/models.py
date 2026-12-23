@@ -378,6 +378,7 @@ class FlashReport(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="flash_reports", verbose_name="Projet")
     created_at = models.DateTimeField("Créé le", auto_now_add=True)
     jira_snapshots = models.ManyToManyField("JiraExportSnapshot", blank=True, related_name="flash_reports", verbose_name="Snapshots Jira")
+    planning_lots = models.ManyToManyField("ProjectLot", blank=True, related_name="flash_reports", verbose_name="Lots de planning affichés")
     jira_consolidation = models.CharField("Consolidation Jira affichée", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.NONE)
     title = models.CharField("Titre", max_length=200)
     report_date = models.DateField("Date", default=timezone.localdate)
@@ -422,6 +423,7 @@ class ProjectPhase(models.Model):
         DONE = "done", "Terminée"
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="phases", verbose_name="Projet")
+    lot = models.ForeignKey("ProjectLot", on_delete=models.CASCADE, related_name="phases", verbose_name="Lot")
     name = models.CharField("Nom", max_length=180)
     start_date = models.DateField("Date de début")
     end_date = models.DateField("Date de fin")
@@ -442,6 +444,7 @@ class ProjectMilestone(models.Model):
         VALIDATED = "validated", "Validé"
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="milestones", verbose_name="Projet")
+    lot = models.ForeignKey("ProjectLot", on_delete=models.CASCADE, related_name="milestones", verbose_name="Lot")
     name = models.CharField("Nom", max_length=180)
     due_date = models.DateField("Échéance")
     status = models.CharField("Statut", max_length=10, choices=Status.choices, default=Status.UPCOMING)
@@ -454,14 +457,14 @@ class ProjectMilestone(models.Model):
     def __str__(self):
         return self.name
 
-class DeliverableLot(models.Model):
-    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="deliverable_lots", verbose_name="Projet")
+class ProjectLot(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="lots", verbose_name="Projet")
     name = models.CharField("Nom du lot", max_length=180)
 
     class Meta:
         ordering = ["name", "id"]
-        verbose_name = "lot de livrables"
-        verbose_name_plural = "lots de livrables"
+        verbose_name = "lot de projet"
+        verbose_name_plural = "lots de projet"
 
     def __str__(self):
         return self.name
@@ -474,7 +477,7 @@ class Deliverable(models.Model):
         VALIDATION = "validation", "En validation"
         DELIVERED = "delivered", "Livré"
 
-    lot = models.ForeignKey(DeliverableLot, on_delete=models.CASCADE, related_name="deliverables", verbose_name="Lot")
+    lot = models.ForeignKey(ProjectLot, on_delete=models.CASCADE, related_name="deliverables", verbose_name="Lot")
     name = models.CharField("Nom", max_length=240)
     validation_target_date = models.DateField("Validation cible", null=True, blank=True)
     validation_estimated_date = models.DateField("Validation estimée", null=True, blank=True)
