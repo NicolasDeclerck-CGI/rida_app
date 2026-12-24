@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Tableaux de suivi · {{ selected_project.name }}{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-6xl space-y-5">
+  <a class="text-sm text-accent" href="{% url 'project_home' selected_project.pk %}">← {{ selected_project.name }}</a>
+  <h1 class="text-2xl font-semibold text-slate-800">Tableaux de suivi</h1>
+  <div class="grid gap-5 lg:grid-cols-[minmax(18rem,.8fr)_minmax(0,1.5fr)]">
+    <form method="post" class="h-fit space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      {% csrf_token %}<h2 class="font-semibold">Créer un tableau</h2>
+      <label class="block"><span class="field-label">Nom</span>{{ form.name }}</label>
+      <fieldset class="space-y-2"><legend class="field-label">Champs du tableau</legend>
+        <label class="flex gap-2"><input type="checkbox" checked disabled> Sujet (obligatoire)</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_created_at" checked> Créé le</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_updated_at" checked> Mis à jour le</label>
+        <p class="text-xs text-slate-500">Ces colonnes sont cochées par défaut et pourront être masquées ensuite.</p>
+        <label class="flex gap-2"><input type="checkbox" name="show_status"> Statut</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_responsible"> Responsable</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_theme"> Thème</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_detail"> Détail</label>
+        <label class="flex gap-2"><input type="checkbox" name="show_due_date"> Échéance</label>
+      </fieldset>
+      <button class="rounded-lg bg-accent px-4 py-2 text-sm text-white">Créer</button>
+    </form>
+
+    <div class="overflow-visible rounded-xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-5 py-4"><h2 class="font-semibold text-slate-800">Tableaux du projet</h2></div>
+      <div class="overflow-x-auto"><table class="min-w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Nom du tableau</th><th class="px-5 py-3 text-right">Actions</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for table in tables %}<tr class="hover:bg-slate-50/70"><td class="px-5 py-3"><a class="font-medium text-accent hover:underline" href="{% url 'tracking_table' selected_project.pk table.pk %}">{{ table.name }}</a></td>
+            <td class="px-5 py-3"><div class="flex items-center justify-end gap-1"><a href="{% url 'tracking_table_edit' selected_project.pk table.pk %}" aria-label="Modifier {{ table.name }}" title="Modifier le tableau" class="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-indigo-50 hover:text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.687a1.875 1.875 0 1 1 2.652 2.652l-9.193 9.193a4.5 4.5 0 0 1-1.897 1.13L7.5 16.5l.725-2.611a4.5 4.5 0 0 1 1.13-1.897l7.507-7.505ZM18 14.25v4.125A2.625 2.625 0 0 1 15.375 21H5.625A2.625 2.625 0 0 1 3 18.375V8.625A2.625 2.625 0 0 1 5.625 6h4.125" /></svg></a>
+              <details class="relative"><summary aria-label="Menu du tableau {{ table.name }}" title="Autres actions" class="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-md text-slate-500 hover:bg-slate-100"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12h.008v.008H6V12Zm6 0h.008v.008H12V12Zm6 0h.008v.008H18V12Z" /></svg></summary><div class="absolute right-0 z-20 mt-1 min-w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"><form method="post" action="{% url 'tracking_table_delete' selected_project.pk table.pk %}" onsubmit="return confirm('Supprimer ce tableau et tous ses sujets et commentaires ?')">{% csrf_token %}<button class="w-full rounded-md px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50">Supprimer</button></form></div></details>
+            </div></td>
+          </tr>{% empty %}<tr><td colspan="2" class="px-5 py-10 text-center text-sm text-slate-400">Aucun tableau de suivi.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+{% endblock %}

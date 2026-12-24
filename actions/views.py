@@ -26,8 +26,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 from plotly.io import to_html
 
-from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, ProjectPlanForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, PresentationForm, PresentationSlideForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
-from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
+from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, ProjectPlanForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, PresentationForm, PresentationSlideForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm, TrackingTableForm, TrackingItemForm, TrackingItemCommentForm
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink, TrackingTable, TrackingItem, TrackingItemComment
 from .jira import JiraExportError, fetch_filter_worklogs
 from .richtext import sanitize_rich_text
 
@@ -180,7 +180,7 @@ def delete_presentation(request, pk):
     return redirect("project_presentations_index", project_id=presentation.project_id)
 
 
-def _presentation_preview_block(project, slide, content_type, planning, snapshot, consolidation, text_content, plotly_loaded, rida_kind_filter="", rida_priority_filter=""):
+def _presentation_preview_block(project, slide, content_type, planning, snapshot, consolidation, text_content, plotly_loaded, rida_kind_filter="", rida_priority_filter="", tracking_table=None):
     from django.utils.safestring import mark_safe
 
     block = {"subtitle": "", "headers": [], "rows": [], "matrix": None, "rich_html": mark_safe(sanitize_rich_text(text_content)) if text_content else ""}
@@ -282,6 +282,24 @@ def _presentation_preview_block(project, slide, content_type, planning, snapshot
             display_delivery_date(deliverable.validation_target_date),
             display_delivery_date(deliverable.validation_estimated_date),
         ] for deliverable in deliverables]
+    elif content_type == PresentationSlide.ContentType.TRACKING_TABLE and tracking_table and tracking_table.project_id == project.pk:
+        block["subtitle"] = tracking_table.name
+        from django.utils.safestring import mark_safe
+        labels = {"subject": "Sujet", "created_at": "Créé le", "updated_at": "Mis à jour le", "responsible": "Responsable", "theme": "Thème", "status": "Statut", "detail": "Détail", "due_date": "Échéance"}
+        visible = ["subject"]
+        visible += (["created_at"] if tracking_table.show_created_at else []) + (["updated_at"] if tracking_table.show_updated_at else [])
+        visible += (["responsible"] if tracking_table.show_responsible else []) + (["theme"] if tracking_table.show_theme else [])
+        visible += (["status"] if tracking_table.show_status else []) + (["detail"] if tracking_table.show_detail else []) + (["due_date"] if tracking_table.show_due_date else [])
+        column_order = [key for key in (tracking_table.column_order or []) if key in visible]
+        column_order += [key for key in visible if key not in column_order]
+        block["headers"] = [labels[key] for key in column_order] + ["Dernier commentaire"]
+        if "status" in column_order: block["status_column"] = column_order.index("status")
+        for item in tracking_table.items.prefetch_related("comments"):
+            values = {"subject": item.subject, "created_at": item.created_at.strftime("%d/%m/%Y"), "updated_at": item.updated_at.strftime("%d/%m/%Y"), "responsible": item.responsible or "—", "theme": item.theme or "—", "status": item.get_status_display() if item.status else "—", "detail": mark_safe(item.detail) if item.detail else "—", "due_date": item.due_date.strftime("%d/%m/%Y") if item.due_date else "—"}
+            comments = list(item.comments.all())
+            last_comment = comments[-1] if comments else None
+            row = [values[key] for key in column_order] + [strip_tags(last_comment.text) if last_comment else "—"]
+            block["rows"].append(row)
     return block, plotly_loaded
 
 
@@ -289,17 +307,17 @@ def preview_presentation(request, pk):
     presentation = get_object_or_404(
         Presentation.objects.select_related("project").prefetch_related(
             "slides__planning__phases", "slides__planning__milestones", "slides__planning__lot", "slides__jira_snapshot",
-            "slides__second_planning__phases", "slides__second_planning__milestones", "slides__second_planning__lot", "slides__second_jira_snapshot",
+            "slides__second_planning__phases", "slides__second_planning__milestones", "slides__second_planning__lot", "slides__second_jira_snapshot", "slides__tracking_table__items", "slides__second_tracking_table__items",
         ), pk=pk,
     )
     preview_slides, plotly_loaded = [], False
     for slide in presentation.slides.all():
-        slots = [(slide.content_type, slide.planning, slide.jira_snapshot, slide.jira_consolidation, slide.text_content, slide.rida_kind_filter, slide.rida_priority_filter)]
+        slots = [(slide.content_type, slide.planning, slide.jira_snapshot, slide.jira_consolidation, slide.text_content, slide.rida_kind_filter, slide.rida_priority_filter, slide.tracking_table)]
         if slide.layout == PresentationSlide.Layout.TWO_COLUMNS:
-            slots.append((slide.second_content_type, slide.second_planning, slide.second_jira_snapshot, slide.second_jira_consolidation, slide.second_text_content, slide.second_rida_kind_filter, slide.second_rida_priority_filter))
+            slots.append((slide.second_content_type, slide.second_planning, slide.second_jira_snapshot, slide.second_jira_consolidation, slide.second_text_content, slide.second_rida_kind_filter, slide.second_rida_priority_filter, slide.second_tracking_table))
         blocks = []
-        for content_type, planning, snapshot, consolidation, text, rida_kind_filter, rida_priority_filter in slots:
-            block, plotly_loaded = _presentation_preview_block(presentation.project, slide, content_type, planning, snapshot, consolidation, text, plotly_loaded, rida_kind_filter, rida_priority_filter)
+        for content_type, planning, snapshot, consolidation, text, rida_kind_filter, rida_priority_filter, tracking_table in slots:
+            block, plotly_loaded = _presentation_preview_block(presentation.project, slide, content_type, planning, snapshot, consolidation, text, plotly_loaded, rida_kind_filter, rida_priority_filter, tracking_table)
             blocks.append(block)
         preview_slides.append({"title": slide.title or f"Slide {slide.order}", "layout": slide.layout, "blocks": blocks})
     if not preview_slides:
@@ -375,7 +393,7 @@ def export_presentation_pptx(request, pk):
         return box
 
     def add_block(slide, item, x, y, width, height, text_placeholder=None):
-        content_type, planning, snapshot, consolidation, text_content, rida_kind_filter, rida_priority_filter = item
+        content_type, planning, snapshot, consolidation, text_content, rida_kind_filter, rida_priority_filter, tracking_table = item
         if content_type == PresentationSlide.ContentType.RISK_MATRIX:
             if not risk_matrix_png:
                 raise ValueError("Image PNG de la matrice des risques manquante. Relancez l’export.")
@@ -404,8 +422,28 @@ def export_presentation_pptx(request, pk):
                 else:
                     add_text(slide, x, y, width, height, "Aucune donnée de planning.", 13)
             return
-        block, _ = _presentation_preview_block(presentation.project, slide_obj, content_type, planning, snapshot, consolidation, text_content, False, rida_kind_filter, rida_priority_filter)
+        block, _ = _presentation_preview_block(presentation.project, slide_obj, content_type, planning, snapshot, consolidation, text_content, False, rida_kind_filter, rida_priority_filter, tracking_table)
+        if content_type == PresentationSlide.ContentType.TRACKING_TABLE and tracking_table:
+            allowed_headers = {"Sujet", "Dernier commentaire"}
+            if tracking_table.show_created_at: allowed_headers.add("Créé le")
+            if tracking_table.show_updated_at: allowed_headers.add("Mis à jour le")
+            allowed_headers.update(label for enabled, label in (
+                (tracking_table.show_responsible, "Responsable"),
+                (tracking_table.show_theme, "Thème"),
+                (tracking_table.show_status, "Statut"),
+                (tracking_table.show_detail, "Détail"),
+                (tracking_table.show_due_date, "Échéance"),
+            ) if enabled)
+            keep_indexes = [index for index, header in enumerate(block.get("headers", [])) if header in allowed_headers]
+            block["headers"] = [block["headers"][index] for index in keep_indexes]
+            block["rows"] = [[row[index] for index in keep_indexes] for row in block.get("rows", [])]
+            if "Statut" in block["headers"]:
+                block["status_column"] = block["headers"].index("Statut")
+            else:
+                block.pop("status_column", None)
         subtitle = strip_tags(block.get("subtitle") or "")
+        if content_type == PresentationSlide.ContentType.TRACKING_TABLE:
+            subtitle = ""
         if block.get("rich_html"):
             class RichContentParser(HTMLParser):
                 def __init__(self):
@@ -594,6 +632,10 @@ def export_presentation_pptx(request, pk):
         header_row = 1 if subtitle and headers else 0
         status_column = next((index + (1 if subtitle else 0) for index, header in enumerate(headers) if str(header).strip().casefold() == "statut"), None)
         status_colors = {
+            "a débuter": ("E2E8F0", "334155"),
+            "a valider": ("FEF3C7", "92400E"),
+            "terminé": ("D1FAE5", "065F46"),
+            "bloqué": ("FEE2E2", "991B1B"),
             "a démarrer": ("D0D0D0", "000000"),
             "à démarrer": ("D0D0D0", "000000"),
             "en cours": ("F5A623", "000000"),
@@ -687,9 +729,9 @@ def export_presentation_pptx(request, pk):
             is_two_columns = slide_obj.layout == PresentationSlide.Layout.TWO_COLUMNS
             page = deck.slides.add_slide(two_column_layout if is_two_columns else single_content_layout)
             page.shapes.title.text = slide_obj.title or f"Slide {slide_obj.order}"
-            slots = [(slide_obj.content_type, slide_obj.planning, slide_obj.jira_snapshot, slide_obj.jira_consolidation, slide_obj.text_content, slide_obj.rida_kind_filter, slide_obj.rida_priority_filter)]
+            slots = [(slide_obj.content_type, slide_obj.planning, slide_obj.jira_snapshot, slide_obj.jira_consolidation, slide_obj.text_content, slide_obj.rida_kind_filter, slide_obj.rida_priority_filter, slide_obj.tracking_table)]
             if is_two_columns:
-                slots.append((slide_obj.second_content_type, slide_obj.second_planning, slide_obj.second_jira_snapshot, slide_obj.second_jira_consolidation, slide_obj.second_text_content, slide_obj.second_rida_kind_filter, slide_obj.second_rida_priority_filter))
+                slots.append((slide_obj.second_content_type, slide_obj.second_planning, slide_obj.second_jira_snapshot, slide_obj.second_jira_consolidation, slide_obj.second_text_content, slide_obj.second_rida_kind_filter, slide_obj.second_rida_priority_filter, slide_obj.second_tracking_table))
             title_placeholder_idx = page.shapes.title.placeholder_format.idx
             body_placeholders = sorted((shape for shape in page.placeholders if shape.placeholder_format.idx != title_placeholder_idx), key=lambda shape: shape.placeholder_format.idx)
             for slot_index, slot in enumerate(slots):
@@ -830,7 +872,7 @@ def export_presentation_pdf(request, pk):
                     cell_color = "#fecaca" if severity >= 12 else "#fed7aa" if severity >= 8 else "#fef3c7" if severity >= 4 else "#dcfce7"
                     matrix_styles.append(("BACKGROUND", (col_index+1,row_index+1), (col_index+1,row_index+1), colors.HexColor(cell_color)))
             slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=[210]+[180]*4, rowHeights=[45]*5, style=matrix_styles))
-        elif content_type in (PresentationSlide.ContentType.RISKS, PresentationSlide.ContentType.RIDA, PresentationSlide.ContentType.DELIVERABLES):
+        elif content_type in (PresentationSlide.ContentType.RISKS, PresentationSlide.ContentType.RIDA, PresentationSlide.ContentType.DELIVERABLES, PresentationSlide.ContentType.TRACKING_TABLE):
             if content_type == PresentationSlide.ContentType.RISKS:
                 col_widths = [115, 440, 275]
                 items = [(r.reference, r.title, f"Impact {r.impact} · Probabilité {r.probability} · {r.trend}") for r in project.risks.all()]
@@ -839,12 +881,42 @@ def export_presentation_pdf(request, pk):
                 col_widths = [115, 440, 275]
                 items = [(e.reference, e.measure, f"{e.get_kind_display()} · {e.owner or '—'} · {e.get_status_display() if e.status else '—'}") for e in project.entries.all()]
                 headers = ["Réf.", "Élément RIDA", "Responsable / statut"]
-            else:
+            elif content_type == PresentationSlide.ContentType.DELIVERABLES:
                 items = [(d.name, "Valid\u00e9" if d.status == Deliverable.Status.DELIVERED else d.get_status_display(), d.delivery_target_date.strftime("%d/%m/%Y") if d.delivery_target_date else "\u2014", d.delivery_estimated_date.strftime("%d/%m/%Y") if d.delivery_estimated_date else "\u2014", d.validation_target_date.strftime("%d/%m/%Y") if d.validation_target_date else "\u2014", d.validation_estimated_date.strftime("%d/%m/%Y") if d.validation_estimated_date else "\u2014") for d in Deliverable.objects.filter(lot__project=project).select_related("lot").order_by(F("delivery_target_date").asc(nulls_last=True), "name")]
                 headers = ["Livrable", "Statut", "Livraison cible", "Livraison estim\u00e9e", "Validation cible", "Validation estim\u00e9e"]
                 col_widths = [260, 100, 130, 130, 130, 130]
+            else:
+                tracking_table = slide.tracking_table if content_type == PresentationSlide.ContentType.TRACKING_TABLE else None
+                labels = {"subject": "Sujet", "created_at": "Créé le", "updated_at": "Mis à jour le", "responsible": "Responsable", "theme": "Thème", "status": "Statut", "detail": "Détail", "due_date": "Échéance"}
+                visible = ["subject"]
+                if tracking_table and tracking_table.show_created_at: visible.append("created_at")
+                if tracking_table and tracking_table.show_updated_at: visible.append("updated_at")
+                if tracking_table and tracking_table.show_responsible: visible.append("responsible")
+                if tracking_table and tracking_table.show_theme: visible.append("theme")
+                if tracking_table and tracking_table.show_status: visible.append("status")
+                if tracking_table and tracking_table.show_detail: visible.append("detail")
+                if tracking_table and tracking_table.show_due_date: visible.append("due_date")
+                column_order = [key for key in (tracking_table.column_order or []) if key in visible] if tracking_table else visible
+                column_order += [key for key in visible if key not in column_order]
+                headers = [labels[key] for key in column_order] + ["Dernier commentaire"]
+                items = []
+                if tracking_table and tracking_table.project_id == project.pk:
+                    for item in tracking_table.items.prefetch_related("comments"):
+                        values = {"subject": item.subject, "created_at": item.created_at.strftime("%d/%m/%Y"), "updated_at": item.updated_at.strftime("%d/%m/%Y"), "responsible": item.responsible or "—", "theme": item.theme or "—", "status": item.get_status_display() if item.status else "—", "detail": strip_tags(item.detail) or "—", "due_date": item.due_date.strftime("%d/%m/%Y") if item.due_date else "—"}
+                        comments = list(item.comments.all())
+                        last_comment = comments[-1] if comments else None
+                        row = [values[key] for key in column_order] + [strip_tags(last_comment.text) if last_comment else "—"]
+                        items.append(tuple(row))
+                col_widths = [880 / max(1, len(headers))] * len(headers)
             rows = [headers] + [list(row) for row in items]
-            slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=col_widths, repeatRows=1, style=[("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#dbe1ea")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),7),("BOTTOMPADDING",(0,0),(-1,-1),7)]))
+            tracking_style = [("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#dbe1ea")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),7),("BOTTOMPADDING",(0,0),(-1,-1),7)]
+            if content_type == PresentationSlide.ContentType.TRACKING_TABLE and tracking_table and tracking_table.show_status and "status" in column_order:
+                status_index = column_order.index("status")
+                status_tones = {"a débuter": "#f1f5f9", "en cours": "#dbeafe", "a valider": "#fef3c7", "terminé": "#e0e7ff", "validé": "#d1fae5", "bloqué": "#fee2e2"}
+                for row_index, row in enumerate(rows[1:], start=1):
+                    tone = status_tones.get(str(row[status_index]).casefold())
+                    if tone: tracking_style.append(("BACKGROUND", (status_index, row_index), (status_index, row_index), colors.HexColor(tone)))
+            slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=col_widths, repeatRows=1, style=tracking_style))
         rich_text_contents = [content for content in (slide.text_content, slide.second_text_content if slide.layout == PresentationSlide.Layout.TWO_COLUMNS else "") if content]
         if rich_text_contents:
             slide_story.append(Spacer(1, 10*mm))
@@ -923,14 +995,16 @@ def index(request):
         kind=Entry.Kind.ACTION,
         due_date__lte=end_date,
     ).exclude(status=Entry.Status.DONE).select_related("project").order_by("project__name", "due_date", "reference")
-    open_todo_tasks = TodoTask.objects.exclude(status=TodoTask.Status.DONE).select_related("project").order_by("project__name", "planned_date", "id")
+    open_todo_tasks = TodoTask.objects.exclude(status=TodoTask.Status.DONE)
+    todo_task_count = open_todo_tasks.count()
+    due_todo_tasks = open_todo_tasks.filter(planned_date__lte=end_date).select_related("project").order_by("project__name", "planned_date", "id")
     upcoming_meetings = Meeting.objects.filter(meeting_date__gte=today).select_related("project").order_by("meeting_date", "meeting_time", "name", "id")
     home_week_days, home_week_end = home_meeting_week(upcoming_meetings, today)
     context = {
         "projects": projects,
         "due_actions": due_actions,
-        "todo_tasks": open_todo_tasks[:10],
-        "todo_task_count": open_todo_tasks.count(),
+        "todo_tasks": due_todo_tasks[:10],
+        "todo_task_count": todo_task_count,
         "home_week_days": home_week_days,
         "upcoming_meetings": upcoming_meetings.filter(meeting_date__gt=home_week_end),
         "range_expanded": expanded,
@@ -939,6 +1013,139 @@ def index(request):
         "title": "Vue d’ensemble",
     }
     return render(request, "actions/dashboard.html", context)
+
+
+def tracking_tables(request, project_id):
+    project = get_object_or_404(Project, pk=project_id)
+    if request.method == "POST":
+        form = TrackingTableForm(request.POST)
+        if form.is_valid():
+            table = form.save(commit=False); table.project = project; table.save()
+            return redirect("tracking_table", project_id=project.pk, table_id=table.pk)
+    form = TrackingTableForm()
+    return render(request, "actions/tracking_tables.html", {"selected_project": project, "tables": project.tracking_tables.all(), "form": form, "active_module": "tracking"})
+
+
+def tracking_table_edit(request, project_id, table_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    form = TrackingTableForm(request.POST or None, instance=table)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Le tableau de suivi a été modifié.")
+        return redirect("tracking_tables", project_id=project.pk)
+    return render(request, "actions/tracking_table_edit.html", {"selected_project": project, "table": table, "form": form, "active_module": "tracking"})
+
+
+@require_POST
+def tracking_table_delete(request, project_id, table_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    table_name = table.name
+    table.delete()
+    messages.success(request, f"Le tableau « {table_name} » a été supprimé.")
+    return redirect("tracking_tables", project_id=project.pk)
+
+
+def tracking_table(request, project_id, table_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    from django.utils.safestring import mark_safe
+    labels = {"subject": "Sujet", "created_at": "Créé le", "updated_at": "Mis à jour le", "responsible": "Responsable", "theme": "Thème", "status": "Statut", "detail": "Détail", "due_date": "Échéance"}
+    visible = ["subject"]
+    visible += (["created_at"] if table.show_created_at else []) + (["updated_at"] if table.show_updated_at else [])
+    visible += (["responsible"] if table.show_responsible else []) + (["theme"] if table.show_theme else [])
+    visible += (["status"] if table.show_status else []) + (["detail"] if table.show_detail else []) + (["due_date"] if table.show_due_date else [])
+    order = [key for key in (table.column_order or []) if key in visible]
+    order += [key for key in visible if key not in order]
+    columns = [{"key": key, "label": labels[key]} for key in order]
+    status_styles = {"starting": "bg-slate-100 text-slate-700", "doing": "bg-blue-100 text-blue-800", "to_validate": "bg-amber-100 text-amber-800", "done": "bg-indigo-100 text-indigo-800", "validated": "bg-emerald-100 text-emerald-800", "blocked": "bg-rose-100 text-rose-800"}
+    rows = []
+    for item in table.items.annotate(comment_count=Count("comments")).prefetch_related("comments"):
+        values = {"subject": item.subject, "created_at": item.created_at.strftime("%d/%m/%Y %H:%M"), "updated_at": item.updated_at.strftime("%d/%m/%Y %H:%M"), "responsible": item.responsible or "—", "theme": item.theme or "—", "status": item.get_status_display() if item.status else "—", "detail": mark_safe(item.detail) if item.detail else "—", "due_date": item.due_date.strftime("%d/%m/%Y") if item.due_date else "—"}
+        rows.append({"item": item, "cells": [{"value": values[key], "status_class": status_styles.get(item.status, "") if key == "status" else ""} for key in order]})
+    return render(request, "actions/tracking_table.html", {"selected_project": project, "table": table, "tracking_rows": rows, "columns": columns, "table_form": TrackingTableForm(instance=table), "active_module": "tracking"})
+
+
+def tracking_item_create(request, project_id, table_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    form = TrackingItemForm(request.POST or None, table=table)
+    if request.method == "POST" and form.is_valid():
+        item = form.save(commit=False)
+        item.table = table
+        item.save()
+        if request.headers.get("HX-Request") == "true":
+            return HttpResponse("", headers={"HX-Trigger": "trackingItemSaved"})
+        return redirect("tracking_table", project_id=project.pk, table_id=table.pk)
+    return render(request, "actions/partials/tracking_item_form.html", {"selected_project": project, "table": table, "form": form, "form_action": reverse("tracking_item_create", args=[project.pk, table.pk]), "is_edit": False})
+
+
+def tracking_item_edit(request, project_id, table_id, item_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    item = get_object_or_404(TrackingItem, pk=item_id, table=table)
+    form = TrackingItemForm(request.POST or None, instance=item, table=table)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        if request.headers.get("HX-Request") == "true":
+            return HttpResponse("", headers={"HX-Trigger": "trackingItemSaved"})
+        return redirect("tracking_table", project_id=project.pk, table_id=table.pk)
+    return render(request, "actions/partials/tracking_item_form.html", {"selected_project": project, "table": table, "item": item, "form": form, "form_action": reverse("tracking_item_edit", args=[project.pk, table.pk, item.pk]), "is_edit": True})
+
+
+@require_POST
+def update_tracking_table_columns(request, project_id, table_id):
+    table = get_object_or_404(TrackingTable, pk=table_id, project_id=project_id)
+    form = TrackingTableForm(request.POST, instance=table)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Les colonnes du tableau ont été mises à jour.")
+    else:
+        messages.error(request, "Impossible d’enregistrer la configuration des colonnes.")
+    return redirect("tracking_table", project_id=project_id, table_id=table_id)
+
+
+@require_POST
+def reorder_tracking_columns(request, project_id, table_id):
+    table = get_object_or_404(TrackingTable, pk=table_id, project_id=project_id)
+    visible = ["subject"]
+    visible += (["created_at"] if table.show_created_at else []) + (["updated_at"] if table.show_updated_at else [])
+    visible += (["responsible"] if table.show_responsible else []) + (["theme"] if table.show_theme else [])
+    visible += (["status"] if table.show_status else []) + (["detail"] if table.show_detail else []) + (["due_date"] if table.show_due_date else [])
+    order = [key for key in (table.column_order or []) if key in visible]
+    order += [key for key in visible if key not in order]
+    submitted_order = request.POST.getlist("column_order")
+    if len(submitted_order) != len(order) or len(set(submitted_order)) != len(submitted_order) or set(submitted_order) != set(order):
+        return JsonResponse({"saved": False, "error": "La liste des colonnes a changé. Rechargez la page."}, status=400)
+    table.column_order = submitted_order
+    table.save(update_fields=["column_order"])
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        return JsonResponse({"saved": True})
+    return redirect("tracking_table", project_id=project_id, table_id=table_id)
+
+
+def tracking_item_comments(request, project_id, table_id, item_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    item = get_object_or_404(TrackingItem.objects.annotate(comment_count=Count("comments")), pk=item_id, table=table)
+    return render(request, "actions/partials/tracking_item_comments_response.html", {"selected_project": project, "table": table, "item": item, "comments": item.comments.all(), "form": TrackingItemCommentForm()})
+
+
+@require_POST
+def add_tracking_item_comment(request, project_id, table_id, item_id):
+    project = get_object_or_404(Project, pk=project_id)
+    table = get_object_or_404(TrackingTable, pk=table_id, project=project)
+    item = get_object_or_404(TrackingItem.objects.annotate(comment_count=Count("comments")), pk=item_id, table=table)
+    form = TrackingItemCommentForm(request.POST)
+    if form.is_valid():
+        comment = form.save(commit=False)
+        comment.item = item
+        comment.save()
+        item.save(update_fields=["updated_at"])
+        item.comment_count += 1
+        form = TrackingItemCommentForm()
+    return render(request, "actions/partials/tracking_item_comments_response.html", {"selected_project": project, "table": table, "item": item, "comments": item.comments.all(), "form": form})
 
 
 def project_home(request, project_id):
@@ -965,7 +1172,7 @@ def project_home(request, project_id):
         "upcoming_meetings": upcoming_meetings.filter(meeting_date__gt=home_week_end),
         "useful_link_count": selected_project.useful_links.count(),
         "useful_links": selected_project.useful_links.all(),
-        "project_todo_tasks": selected_project.todo_tasks.exclude(status=TodoTask.Status.DONE).order_by("planned_date", "id"),
+        "project_todo_tasks": selected_project.todo_tasks.filter(planned_date__lte=period_end).exclude(status=TodoTask.Status.DONE).order_by("planned_date", "id"),
         "project_todo_count": selected_project.todo_tasks.exclude(status=TodoTask.Status.DONE).count(),
         "project_todo_form": TodoTaskForm(initial={"project": selected_project, "planned_date": today}),
         "due_actions": due_actions,

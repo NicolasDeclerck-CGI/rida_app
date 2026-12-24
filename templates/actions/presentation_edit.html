@@ -49,6 +49,7 @@
             <div class="grid gap-2 md:grid-cols-3" data-slot-fields>
               <label><span class="field-label">Type de contenu</span>{{ form.content_type }}{{ form.content_type.errors }}</label>
               <label data-slot-planning><span class="field-label">Planning</span>{{ form.planning }}{{ form.planning.errors }}</label>
+              <label data-slot-tracking><span class="field-label">Tableau de suivi</span>{{ form.tracking_table }}{{ form.tracking_table.errors }}</label>
               <label data-slot-jira><span class="field-label">Snapshot Jira</span>{{ form.jira_snapshot }}{{ form.jira_snapshot.errors }}</label>
               <label data-slot-consolidation><span class="field-label">Consolidation Jira</span>{{ form.jira_consolidation }}{{ form.jira_consolidation.errors }}</label>
               <label data-slot-rida-filter><span class="field-label">Type d’élément RIDA</span>{{ form.rida_kind_filter }}{{ form.rida_kind_filter.errors }}</label>
@@ -61,6 +62,7 @@
             <div class="grid gap-2 md:grid-cols-3" data-slot-fields>
               <label><span class="field-label">Type de contenu</span>{{ form.second_content_type }}{{ form.second_content_type.errors }}</label>
               <label data-slot-planning><span class="field-label">Planning</span>{{ form.second_planning }}{{ form.second_planning.errors }}</label>
+              <label data-slot-tracking><span class="field-label">Tableau de suivi</span>{{ form.second_tracking_table }}{{ form.second_tracking_table.errors }}</label>
               <label data-slot-jira><span class="field-label">Snapshot Jira</span>{{ form.second_jira_snapshot }}{{ form.second_jira_snapshot.errors }}</label>
               <label data-slot-consolidation><span class="field-label">Consolidation Jira</span>{{ form.second_jira_consolidation }}{{ form.second_jira_consolidation.errors }}</label>
               <label data-slot-rida-filter><span class="field-label">Type d’élément RIDA</span>{{ form.second_rida_kind_filter }}{{ form.second_rida_kind_filter.errors }}</label>
@@ -318,6 +320,7 @@ document.querySelectorAll('.slide-editor form').forEach((form) => {
       if (slot.dataset.slideSlot === 'second' && layout.value !== 'two_columns') return;
       const type = select.value;
       slot.querySelector('[data-slot-planning]').hidden = type !== 'planning';
+      slot.querySelector('[data-slot-tracking]').hidden = type !== 'tracking_table';
       slot.querySelector('[data-slot-jira]').hidden = type !== 'jira';
       slot.querySelector('[data-slot-consolidation]').hidden = type !== 'jira';
       slot.querySelector('[data-slot-rida-filter]').hidden = type !== 'rida';

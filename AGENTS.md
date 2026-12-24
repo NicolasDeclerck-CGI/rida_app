@@ -27,7 +27,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - `templates/base.html` : mise en page partagée, navigation latérale, navigation mobile et fil d’Ariane.
 - `actions/static/actions/` : favicon, logo CGI et thème PowerPoint CGI servis par Django staticfiles; ils sont utilisés par `templates/base.html` et l’export des présentations.
 - `templates/actions/` : pages des modules; `templates/actions/partials/` : fragments HTMX réutilisables.
-- `actions/migrations/` : historique de schéma; les migrations récentes ajoutent notamment le planning, les livrables, les lots partagés, les couleurs personnalisées, les options de Gantt des flash reports et les dispositions/contenus des présentations (`0031_deliverables.py` à `0045_presentation_slide_rida_priority_filters.py`).
+- `actions/migrations/` : historique de schéma; les migrations récentes ajoutent notamment le planning, les livrables, les lots partagés, les couleurs personnalisées, les tableaux de suivi et les contenus des présentations (`0031_deliverables.py` à `0049_tracking_table_date_columns_visibility.py`).
 - `actions/management/commands/` et les JSON associés : chargement des jeux de données eQuest, SLS et Sofinther.
 
 ## Conventions métier
@@ -52,6 +52,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Les ToDo peuvent être liées à un projet ou transverses. Une occurrence périodique terminée crée la prochaine occurrence depuis la logique du modèle `TodoTask`.
 - L’écran ToDo transverse permet un tri par date prévue croissante ou décroissante. Préserver ce tri lorsqu’une ligne est créée ou mise à jour en HTMX.
 - Le panel ToDo de l’accueil projet permet la création, la modification en place et le passage au statut terminé avec HTMX; garder ses fragments dédiés synchronisés avec les vues ToDo partagées.
+- Les blocs ToDo des accueils global et projet proposent les périodes de 7 jours ou 30 jours comme le RIDA; afficher les tâches ouvertes en retard ou dont la date prévue tombe avant la fin de la période sélectionnée.
 - Les meetings peuvent être liés à un projet ou transverses (`Meeting.project` nullable). Un meeting transverse propose les ToDo non terminées et les Actions RIDA ouvertes de tous les projets.
 - La sélection de ToDo disponibles pour un meeting exclut les tâches terminées. Les ToDo terminées déjà associées restent visibles et peuvent être désassociées sans apparaître dans les choix disponibles.
 - Depuis un meeting enregistré, la création d’une ToDo ou d’une Action RIDA se fait dans une modale HTMX et associe directement le nouvel élément au meeting. Pour un meeting transverse, laisser choisir le projet; pour RIDA, ne créer que des Actions ouvertes. Synchroniser les fragments OOB avec les cases à cocher déjà utilisées par le formulaire du meeting et fermer la modale après le settle HTMX.
@@ -62,6 +63,8 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 - Le nom de fichier de l’export HTML d’un flash report suit `CLIENT_Flash report_CODEPROJET_AAAAMMJJ.html`, en utilisant la date du rapport.
 - Les flash reports possèdent une date de création; la liste transverse peut les filtrer par projet et date.
 - Les présentations sont rattachées à un projet et composées de `PresentationSlide` au format logique 16:9. La disposition est simple ou à deux colonnes; chaque colonne contient soit un texte riche nettoyé par `sanitize_rich_text`, soit un type de contenu projet (planning, snapshot Jira, matrice/liste de risques, RIDA ou livrables). Les plannings et snapshots des deux colonnes doivent toujours être filtrés sur le projet de la présentation. Préserver les données existantes lors de l’évolution des colonnes.
+- Les tableaux de suivi sont rattachés à un projet. Sujet reste obligatoire; les dates de création/mise à jour sont visibles par défaut et masquables. Responsable, thème, statut, détail riche et échéance sont facultatifs et réglables après création. L’ordre choisi est stocké par tableau et repris dans les présentations, suivis du dernier commentaire de chaque item. La création/modification des items et leur panneau de commentaires utilisent des modales HTMX; les réponses de commentaires mettent à jour le bouton et son compteur. Les détails riches passent par `sanitize_rich_text`.
+- La page de gestion des tableaux de suivi permet leur renommage et la modification des champs visibles; leur suppression depuis le menu contextuel supprime les items et commentaires associés en cascade.
 - Dans la liste en tableau des présentations, fournir un raccourci d’export PPTX, une commande Modifier avec icône accessible et un menu contextuel pour dupliquer ou supprimer chaque présentation.
 - L’accès aux présentations est rattaché à la rubrique de chaque projet, sans lien dans le menu latéral global. La page de liste d’un projet présente ses présentations dans un tableau et sa création conserve ce projet.
 - L’export PPTX des présentations utilise `python-pptx` en 16:9 et intègre les Gantt comme PNG exportés par Plotly dans le navigateur; conserver les dispositions simple et deux colonnes.

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Modifier {{ table.name }} · Tableau de suivi{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-2xl space-y-5">
+  <a class="text-sm text-accent" href="{% url 'tracking_tables' selected_project.pk %}">← Tableaux de suivi</a>
+  <h1 class="text-2xl font-semibold text-slate-800">Modifier le tableau</h1>
+  <form method="post" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+    {% csrf_token %}
+    <label class="block"><span class="field-label">Nom du tableau</span>{{ form.name }}{% for error in form.name.errors %}<span class="mt-1 block text-xs text-rose-600">{{ error }}</span>{% endfor %}</label>
+    <fieldset class="space-y-3"><legend class="field-label">Champs affichés</legend>
+      <p class="text-sm text-slate-600">Sujet reste toujours affiché. Les dates peuvent être masquées.</p>
+      {% for field in form %}{% if field.name != 'name' %}<label class="flex items-center gap-2 text-sm">{{ field }}<span>{{ field.label }}</span></label>{% endif %}{% endfor %}
+    </fieldset>
+    <div class="flex justify-end gap-2"><a href="{% url 'tracking_tables' selected_project.pk %}" class="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600">Annuler</a><button class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Enregistrer</button></div>
+  </form>
+</section>
+{% endblock %}

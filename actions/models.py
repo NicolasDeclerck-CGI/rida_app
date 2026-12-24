@@ -52,6 +52,60 @@ class Project(models.Model):
         return self.name
 
 
+class TrackingTable(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tracking_tables")
+    name = models.CharField("Nom du tableau", max_length=180)
+    show_created_at = models.BooleanField("Créé le", default=True)
+    show_updated_at = models.BooleanField("Mis à jour le", default=True)
+    show_status = models.BooleanField("Statut", default=False)
+    show_responsible = models.BooleanField("Responsable", default=False)
+    show_theme = models.BooleanField("Thème", default=False)
+    show_detail = models.BooleanField("Détail", default=False)
+    show_due_date = models.BooleanField("Échéance", default=False)
+    column_order = models.JSONField("Ordre des colonnes", default=list, blank=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class TrackingItem(models.Model):
+    class Status(models.TextChoices):
+        STARTING = "starting", "A débuter"
+        DOING = "doing", "En cours"
+        TO_VALIDATE = "to_validate", "A valider"
+        DONE = "done", "Terminé"
+        VALIDATED = "validated", "Validé"
+        BLOCKED = "blocked", "Bloqué"
+
+    table = models.ForeignKey(TrackingTable, on_delete=models.CASCADE, related_name="items")
+    subject = models.CharField("Sujet", max_length=240)
+    responsible = models.CharField("Responsable", max_length=180, blank=True)
+    theme = models.CharField("Thème", max_length=180, blank=True)
+    status = models.CharField("Statut", max_length=20, choices=Status.choices, blank=True)
+    detail = models.TextField("Détail", blank=True)
+    due_date = models.DateField("Échéance", null=True, blank=True)
+    created_at = models.DateTimeField("Créé le", auto_now_add=True)
+    updated_at = models.DateTimeField("Mis à jour le", auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def save(self, *args, **kwargs):
+        self.detail = sanitize_rich_text(self.detail)
+        super().save(*args, **kwargs)
+
+
+class TrackingItemComment(models.Model):
+    item = models.ForeignKey(TrackingItem, on_delete=models.CASCADE, related_name="comments")
+    text = models.TextField("Commentaire")
+    created_at = models.DateTimeField("Ajouté le", auto_now_add=True)
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
 class JiraFilter(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="jira_filters", verbose_name="Projet")
     name = models.CharField("Nom du filtre", max_length=180)
@@ -472,6 +526,7 @@ class PresentationSlide(models.Model):
         RISKS = "risks", "Liste des risques"
         RIDA = "rida", "RIDA"
         DELIVERABLES = "deliverables", "Livrables"
+        TRACKING_TABLE = "tracking_table", "Tableau de suivi"
 
     presentation = models.ForeignKey(Presentation, on_delete=models.CASCADE, related_name="slides")
     order = models.PositiveIntegerField("Ordre", default=1)
@@ -479,6 +534,7 @@ class PresentationSlide(models.Model):
     layout = models.CharField("Disposition", max_length=20, choices=Layout.choices, default=Layout.SINGLE)
     content_type = models.CharField("Contenu projet", max_length=20, choices=ContentType.choices, blank=True)
     planning = models.ForeignKey("ProjectPlan", on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides")
+    tracking_table = models.ForeignKey(TrackingTable, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides")
     jira_snapshot = models.ForeignKey(JiraExportSnapshot, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides")
     jira_consolidation = models.CharField("Consolidation Jira", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.PARENT)
     rida_kind_filter = models.CharField("Type d’élément RIDA", max_length=20, choices=RidaKindFilter.choices, blank=True, default="")
@@ -488,6 +544,7 @@ class PresentationSlide(models.Model):
     text_content = models.TextField("Texte riche", blank=True)
     second_content_type = models.CharField("Contenu projet, colonne 2", max_length=20, choices=ContentType.choices, blank=True)
     second_planning = models.ForeignKey("ProjectPlan", on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides_second")
+    second_tracking_table = models.ForeignKey(TrackingTable, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides_second")
     second_jira_snapshot = models.ForeignKey(JiraExportSnapshot, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides_second")
     second_jira_consolidation = models.CharField("Consolidation Jira, colonne 2", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.PARENT)
     second_rida_kind_filter = models.CharField("Type d’élément RIDA, colonne 2", max_length=20, choices=RidaKindFilter.choices, blank=True, default="")

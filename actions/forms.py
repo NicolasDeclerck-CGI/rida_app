@@ -3,7 +3,7 @@ from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 import re
-from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, TodoComment, TodoTask, UsefulLink, TrackingTable, TrackingItem, TrackingItemComment
 from .richtext import sanitize_rich_text
 
 
@@ -307,12 +307,13 @@ class PresentationForm(forms.ModelForm):
 class PresentationSlideForm(forms.ModelForm):
     class Meta:
         model = PresentationSlide
-        fields = ["title", "layout", "content_type", "planning", "jira_snapshot", "jira_consolidation", "rida_kind_filter", "rida_priority_filter", "planning_gantt_color_mode", "planning_gantt_date_mode", "text_content", "second_content_type", "second_planning", "second_jira_snapshot", "second_jira_consolidation", "second_rida_kind_filter", "second_rida_priority_filter", "second_text_content"]
+        fields = ["title", "layout", "content_type", "planning", "tracking_table", "jira_snapshot", "jira_consolidation", "rida_kind_filter", "rida_priority_filter", "planning_gantt_color_mode", "planning_gantt_date_mode", "text_content", "second_content_type", "second_planning", "second_tracking_table", "second_jira_snapshot", "second_jira_consolidation", "second_rida_kind_filter", "second_rida_priority_filter", "second_text_content"]
         widgets = {
             "title": forms.TextInput(attrs={"class": "field", "placeholder": "Titre du slide"}),
             "layout": forms.Select(attrs={"class": "field", "data-slide-layout": "true"}),
             "content_type": forms.Select(attrs={"class": "field", "data-slide-content": "true"}),
             "planning": forms.Select(attrs={"class": "field"}),
+            "tracking_table": forms.Select(attrs={"class": "field"}),
             "jira_snapshot": forms.Select(attrs={"class": "field"}),
             "jira_consolidation": forms.Select(attrs={"class": "field"}),
             "rida_kind_filter": forms.Select(attrs={"class": "field"}),
@@ -322,6 +323,7 @@ class PresentationSlideForm(forms.ModelForm):
             "text_content": forms.Textarea(attrs={"class": "field", "rows": 5, "data-rich-source": "true", "placeholder": "Ajouter du texte, des listes ou des liens…"}),
             "second_content_type": forms.Select(attrs={"class": "field", "data-slide-content": "true", "data-slot": "second"}),
             "second_planning": forms.Select(attrs={"class": "field"}),
+            "second_tracking_table": forms.Select(attrs={"class": "field"}),
             "second_jira_snapshot": forms.Select(attrs={"class": "field"}),
             "second_jira_consolidation": forms.Select(attrs={"class": "field"}),
             "second_rida_kind_filter": forms.Select(attrs={"class": "field"}),
@@ -333,10 +335,14 @@ class PresentationSlideForm(forms.ModelForm):
         presentation = kwargs.pop("presentation")
         super().__init__(*args, **kwargs)
         self.fields["planning"].queryset = ProjectPlan.objects.filter(lot__project=presentation.project).select_related("lot")
+        self.fields["tracking_table"].queryset = TrackingTable.objects.filter(project=presentation.project)
+        self.fields["second_tracking_table"].queryset = TrackingTable.objects.filter(project=presentation.project)
         self.fields["second_planning"].queryset = ProjectPlan.objects.filter(lot__project=presentation.project).select_related("lot")
         self.fields["jira_snapshot"].queryset = presentation.project.jira_snapshots.all()
         self.fields["second_jira_snapshot"].queryset = presentation.project.jira_snapshots.all()
         self.fields["planning"].required = False
+        self.fields["tracking_table"].required = False
+        self.fields["second_tracking_table"].required = False
         self.fields["jira_snapshot"].required = False
         self.fields["second_planning"].required = False
         self.fields["second_jira_snapshot"].required = False
@@ -345,10 +351,14 @@ class PresentationSlideForm(forms.ModelForm):
         data = super().clean()
         if data.get("content_type") == PresentationSlide.ContentType.PLANNING and not data.get("planning"):
             self.add_error("planning", "Choisissez le planning à afficher.")
+        if data.get("content_type") == PresentationSlide.ContentType.TRACKING_TABLE and not data.get("tracking_table"):
+            self.add_error("tracking_table", "Choisissez le tableau de suivi à afficher.")
         if data.get("content_type") == PresentationSlide.ContentType.JIRA and not data.get("jira_snapshot"):
             self.add_error("jira_snapshot", "Choisissez le snapshot Jira à afficher.")
         if data.get("content_type") != PresentationSlide.ContentType.PLANNING:
             data["planning"] = None
+        if data.get("content_type") != PresentationSlide.ContentType.TRACKING_TABLE:
+            data["tracking_table"] = None
         if data.get("content_type") != PresentationSlide.ContentType.JIRA:
             data["jira_snapshot"] = None
         if data.get("content_type") != PresentationSlide.ContentType.RIDA:
@@ -361,17 +371,22 @@ class PresentationSlideForm(forms.ModelForm):
         if data.get("layout") == PresentationSlide.Layout.TWO_COLUMNS:
             if data.get("second_content_type") == PresentationSlide.ContentType.PLANNING and not data.get("second_planning"):
                 self.add_error("second_planning", "Choisissez le planning à afficher.")
+            if data.get("second_content_type") == PresentationSlide.ContentType.TRACKING_TABLE and not data.get("second_tracking_table"):
+                self.add_error("second_tracking_table", "Choisissez le tableau de suivi à afficher.")
             if data.get("second_content_type") == PresentationSlide.ContentType.JIRA and not data.get("second_jira_snapshot"):
                 self.add_error("second_jira_snapshot", "Choisissez le snapshot Jira à afficher.")
         else:
             data["second_content_type"] = ""
             data["second_planning"] = None
+            data["second_tracking_table"] = None
             data["second_jira_snapshot"] = None
             data["second_rida_kind_filter"] = ""
             data["second_rida_priority_filter"] = ""
             data["second_text_content"] = ""
         if data.get("second_content_type") != PresentationSlide.ContentType.PLANNING:
             data["second_planning"] = None
+        if data.get("second_content_type") != PresentationSlide.ContentType.TRACKING_TABLE:
+            data["second_tracking_table"] = None
         if data.get("second_content_type") != PresentationSlide.ContentType.JIRA:
             data["second_jira_snapshot"] = None
         if data.get("second_content_type") != PresentationSlide.ContentType.RIDA:
@@ -422,3 +437,37 @@ class MeetingForm(forms.ModelForm):
 
     def clean_notes(self):
         return sanitize_rich_text(self.cleaned_data.get("notes", ""))
+
+
+class TrackingTableForm(forms.ModelForm):
+    class Meta:
+        model = TrackingTable
+        fields = ["name", "show_created_at", "show_updated_at", "show_status", "show_responsible", "show_theme", "show_detail", "show_due_date"]
+        widgets = {"name": forms.TextInput(attrs={"class": "field"})}
+
+
+class TrackingItemForm(forms.ModelForm):
+    class Meta:
+        model = TrackingItem
+        fields = ["subject", "responsible", "theme", "status", "detail", "due_date"]
+        widgets = {
+            "subject": forms.TextInput(attrs={"class": "field"}),
+            "responsible": forms.TextInput(attrs={"class": "field"}),
+            "theme": forms.TextInput(attrs={"class": "field"}),
+            "status": forms.Select(attrs={"class": "field"}),
+            "detail": forms.Textarea(attrs={"class": "field", "rows": 4, "data-tracking-rich": "true"}),
+            "due_date": forms.DateInput(attrs={"class": "field", "type": "date"}),
+        }
+
+    def __init__(self, *args, table, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in ("responsible", "theme", "status", "detail", "due_date"):
+            if not getattr(table, {"responsible":"show_responsible", "theme":"show_theme", "status":"show_status", "detail":"show_detail", "due_date":"show_due_date"}[field]):
+                self.fields.pop(field)
+
+
+class TrackingItemCommentForm(forms.ModelForm):
+    class Meta:
+        model = TrackingItemComment
+        fields = ["text"]
+        widgets = {"text": forms.Textarea(attrs={"class": "field", "rows": 2})}
