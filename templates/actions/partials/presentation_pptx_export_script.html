@@ -1,0 +1,60 @@
+<script>
+(() => {
+  const buttons = document.querySelectorAll('[data-pptx-export]');
+  const status = document.getElementById('pptx-export-status');
+  if (!buttons.length || !status) return;
+  buttons.forEach((button) => button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.classList.remove('sr-only');
+    status.textContent = 'Preparing PNG images...';
+    let previewWindow = null;
+    try {
+      const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      previewWindow = window.open('about:blank', '_blank');
+      if (!previewWindow) throw new Error('The browser blocked the temporary tab. Allow pop-up windows for this site and try again.');
+      const waitForExportMessage = (expectedType, errorType) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error('Rendering took longer than 60 seconds.')); }, 60000);
+        const receive = (event) => {
+          if (event.origin !== window.location.origin || event.source !== previewWindow || event.data?.token !== token) return;
+          if (event.data.type === expectedType) { clearTimeout(timer); window.removeEventListener('message', receive); resolve(event.data); }
+          if (event.data.type === errorType) { clearTimeout(timer); window.removeEventListener('message', receive); reject(new Error(event.data.error)); }
+        };
+        window.addEventListener('message', receive);
+      });
+      const imagesPromise = waitForExportMessage('presentation-pptx-images', 'presentation-pptx-error');
+      previewWindow.location.href = `${button.dataset.previewUrl}?pptx-export=${encodeURIComponent(token)}`;
+      const {images} = await imagesPromise;
+      const needsRiskMatrix = button.dataset.needsRiskMatrix === 'true' || Array.from(document.querySelectorAll('[data-slide-content]')).some((select) => select.value === 'risk_matrix');
+      let riskMatrixImage = null;
+      if (needsRiskMatrix) {
+        status.textContent = 'Exporting the risk matrix PNG...';
+        const riskMatrixPromise = waitForExportMessage('presentation-pptx-risk-matrix', 'presentation-pptx-risk-matrix-error');
+        previewWindow.location.href = `${button.dataset.riskMatrixUrl}?presentation-pptx-matrix=${encodeURIComponent(token)}`;
+        ({image: riskMatrixImage} = await riskMatrixPromise);
+      }
+      const formData = new FormData();
+      formData.append('csrfmiddlewaretoken', document.querySelector('[name="csrfmiddlewaretoken"]')?.value || '');
+      images.forEach((imageBlob, index) => formData.append('gantt_pngs', imageBlob, `gantt-${index + 1}.png`));
+      if (riskMatrixImage) formData.append('risk_matrix_png', riskMatrixImage, 'risk-matrix.png');
+      status.textContent = 'Generating the PowerPoint file...';
+      const response = await fetch(button.dataset.exportUrl, {method: 'POST', body: formData, credentials: 'same-origin'});
+      if (!response.ok) throw new Error(await response.text());
+      const url = URL.createObjectURL(await response.blob());
+      const download = document.createElement('a');
+      const filenameBase = button.dataset.filename || document.title.split(' · ')[0].trim();
+      const filename = filenameBase.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'presentation';
+      download.href = url;
+      download.download = `${filename}.pptx`;
+      download.click();
+      URL.revokeObjectURL(url);
+      status.textContent = 'PowerPoint file downloaded.';
+    } catch (error) {
+      status.textContent = `PowerPoint export failed: ${error.message}`;
+      status.classList.add('text-rose-600');
+    } finally {
+      if (previewWindow && !previewWindow.closed) previewWindow.close();
+      button.disabled = false;
+    }
+  }));
+})();
+</script>

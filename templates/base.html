@@ -1,4 +1,4 @@
-﻿{% load static %}
+{% load static %}
 <!doctype html>
 <html lang="fr">
 <head>
@@ -18,6 +18,7 @@
   <aside id="main-sidebar" class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
     <a href="{% url 'index' %}" class="flex h-[76px] shrink-0 items-center gap-3 border-b border-slate-100 px-5"><img src="{% static 'actions/cgi-logo.svg' %}" alt="CGI" class="h-7 w-12 object-contain"><span><span class="block text-sm font-semibold text-slate-800">Pilotage</span><span class="block text-[11px] text-slate-400">Portefeuille projets</span></span></a>
     <nav class="shrink-0 border-b border-slate-100 px-3 py-3" aria-label="Navigation gÃ©nÃ©rale"><a href="{% url 'todo_index' %}" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'todo' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">ToDo transverse</a><a href="{% url 'global_meeting_index' %}" class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'global_meetings' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Meetings</a><a href="{% url 'global_flash_report_index' %}" class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if active_module == 'global_flash_reports' %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}">Flash reports</a></nav>
+    
     <div class="flex items-center justify-between px-5 pb-2 pt-5"><h2 class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Projets</h2><span class="text-[11px] text-slate-400">{{ navigation_projects|length }}</span></div>
     <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3" aria-label="Liste des projets">
       {% for project in navigation_projects %}<a href="{% url 'project_home' project.pk %}" class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm {% if selected_project.pk == project.pk %}bg-indigo-50 font-medium text-accent{% else %}text-slate-600 hover:bg-indigo-50 hover:text-accent{% endif %}"><span class="min-w-0 truncate">{{ project.name }}</span></a>
@@ -56,6 +57,7 @@
         {% if active_module == "global_useful_links" %}<span class="text-slate-300">/</span><a href="{% url 'global_useful_links_index' %}" class="hover:text-accent">Liens utiles transverses</a>{% endif %}
         {% if active_module == "todo" %}<span class="text-slate-300">/</span><a href="{% url 'todo_index' %}" class="hover:text-accent">ToDo transverse</a>{% endif %}
         {% if active_module == "admin_members" %}<span class="text-slate-300">/</span><a href="{% url 'jira_members_index' %}" class="hover:text-accent">Admin</a><span class="text-slate-300">/</span><span class="text-slate-800">Membres</span>{% endif %}
+        {% if active_module == "presentations" %}<span class="text-slate-300">/</span>{% if selected_project %}<a href="{% url 'project_presentations_index' selected_project.pk %}" class="hover:text-accent">Présentations</a>{% else %}<a href="{% url 'presentations_index' %}" class="hover:text-accent">Présentations</a>{% endif %}{% if presentation %}<span class="text-slate-300">/</span><span class="text-slate-800">{{ presentation.title }}</span>{% endif %}{% endif %}
       </div>
       {% if selected_project and active_module == "rida" and not is_entry_create %}<a href="{% url 'create_entry' selected_project.pk %}" class="rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-600">&#43; Nouvelle entr&#233;e</a>{% endif %}
     </header>

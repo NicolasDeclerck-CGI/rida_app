@@ -8,10 +8,11 @@ import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, urlsplit
 
+from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, OuterRef, Q, Subquery, When
+from django.db.models import Case, Count, F, IntegerField, OuterRef, Q, Subquery, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,9 +26,847 @@ import plotly.express as px
 import plotly.graph_objects as go
 from plotly.io import to_html
 
-from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, ProjectPlanForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
-from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
+from .forms import ClientForm, CommentForm, DeliverableCreateForm, DeliverableDeliveryForm, DeliverableForm, ProjectLotForm, ProjectPlanForm, EntryForm, FlashReportForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectPhaseForm, PresentationForm, PresentationSlideForm, RiskCommentForm, RiskForm, TodoCommentForm, TodoTaskForm, UsefulLinkForm
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, JiraFilter, JiraParticipantCoefficient, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, RiskHistory, TodoTask, UsefulLink
 from .jira import JiraExportError, fetch_filter_worklogs
+from .richtext import sanitize_rich_text
+
+
+def presentations_index(request, project_id=None):
+    selected_project = get_object_or_404(Project, pk=project_id) if project_id else None
+    presentations = Presentation.objects.select_related("project").prefetch_related("slides").annotate(slide_count=Count("slides"))
+    if selected_project:
+        presentations = presentations.filter(project=selected_project)
+        form_data = request.POST.copy() if request.method == "POST" else None
+        if form_data is not None:
+            form_data["project"] = str(selected_project.pk)
+        form = PresentationForm(form_data, initial={"project": selected_project.pk})
+        form.fields["project"].queryset = Project.objects.filter(pk=selected_project.pk)
+        form.fields["project"].widget = forms.HiddenInput()
+    else:
+        form = PresentationForm(request.POST or None)
+    presentations = list(presentations)
+    for presentation in presentations:
+        presentation.needs_risk_matrix = any(
+            slide.content_type == PresentationSlide.ContentType.RISK_MATRIX
+            or slide.second_content_type == PresentationSlide.ContentType.RISK_MATRIX
+            for slide in presentation.slides.all()
+        )
+    if request.method == "POST" and form.is_valid():
+        presentation = form.save()
+        presentation.slides.create(order=1, title="Titre du slide")
+        messages.success(request, "La pr\u00e9sentation a \u00e9t\u00e9 cr\u00e9\u00e9e.")
+        return redirect("presentation_edit", pk=presentation.pk)
+    return render(request, "actions/presentations.html", {
+        "presentations": presentations,
+        "form": form,
+        "selected_project": selected_project,
+        "active_module": "presentations",
+    })
+
+
+@require_POST
+def duplicate_presentation(request, pk):
+    original = get_object_or_404(Presentation.objects.prefetch_related("slides"), pk=pk)
+    duplicate = Presentation.objects.create(
+        project=original.project,
+        title=f"{original.title[:192]} (copie)",
+    )
+    for slide in original.slides.all():
+        slide_values = {
+            field.attname: getattr(slide, field.attname)
+            for field in slide._meta.concrete_fields
+            if not field.primary_key and field.name != "presentation"
+        }
+        PresentationSlide.objects.create(presentation=duplicate, **slide_values)
+    messages.success(request, "La présentation a été dupliquée.")
+    return redirect("presentation_edit", pk=duplicate.pk)
+
+
+def presentation_edit(request, pk):
+    presentation = get_object_or_404(Presentation.objects.select_related("project").prefetch_related("slides"), pk=pk)
+    bound_slide_form = None
+    bound_slide_id = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "delete_presentation":
+            presentation.delete()
+            messages.success(request, "La présentation a été supprimée.")
+            return redirect("project_presentations_index", project_id=presentation.project_id)
+        if action == "update_title":
+            presentation.title = request.POST.get("title", "").strip() or presentation.title
+            presentation.save(update_fields=["title", "updated_at"])
+            messages.success(request, "Le titre de la présentation a été enregistré.")
+            return redirect("presentation_edit", pk=presentation.pk)
+        if action == "add_slide":
+            next_order = (presentation.slides.order_by("-order").values_list("order", flat=True).first() or 0) + 1
+            presentation.slides.create(order=next_order, title="Nouveau slide")
+            presentation.save(update_fields=["updated_at"])
+            return redirect("presentation_edit", pk=presentation.pk)
+        if action == "delete_slide":
+            presentation.slides.filter(pk=request.POST.get("slide_id")).delete()
+            presentation.save(update_fields=["updated_at"])
+            messages.success(request, "Le slide a été supprimé.")
+            return redirect("presentation_edit", pk=presentation.pk)
+        slide = get_object_or_404(presentation.slides, pk=request.POST.get("slide_id"))
+        form = PresentationSlideForm(request.POST, instance=slide, presentation=presentation)
+        if form.is_valid():
+            form.save()
+            presentation.save(update_fields=["updated_at"])
+            messages.success(request, "Le slide a été enregistré.")
+            return redirect("presentation_edit", pk=presentation.pk)
+        bound_slide_form = form
+        bound_slide_id = slide.pk
+    else:
+        form = None
+    slide_forms = [(slide, bound_slide_form if slide.pk == bound_slide_id else PresentationSlideForm(instance=slide, presentation=presentation)) for slide in presentation.slides.all()]
+    return render(request, "actions/presentation_edit.html", {"presentation": presentation, "selected_project": presentation.project, "slide_forms": slide_forms, "active_module": "presentations"})
+
+
+@require_POST
+def autosave_presentation_title(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk)
+    title = request.POST.get("title", "").strip()
+    if not title:
+        return JsonResponse({"saved": False, "error": "Le titre de la présentation est obligatoire."}, status=400)
+    if len(title) > 200:
+        return JsonResponse({"saved": False, "error": "Le titre ne peut pas dépasser 200 caractères."}, status=400)
+    presentation.title = title
+    presentation.save(update_fields=["title", "updated_at"])
+    return JsonResponse({"saved": True, "title": presentation.title})
+
+
+@require_POST
+def autosave_presentation_slide(request, pk, slide_id):
+    presentation = get_object_or_404(Presentation, pk=pk)
+    slide = get_object_or_404(PresentationSlide, pk=slide_id, presentation=presentation)
+    form = PresentationSlideForm(request.POST, instance=slide, presentation=presentation)
+    if not form.is_valid():
+        errors = {name: [str(error) for error in field_errors] for name, field_errors in form.errors.items()}
+        return JsonResponse({"saved": False, "errors": errors}, status=400)
+    slide = form.save(commit=False)
+    slide.save(update_fields=set(form.Meta.fields))
+    presentation.save(update_fields=["updated_at"])
+    return JsonResponse({"saved": True, "slide_id": slide.pk})
+
+
+@require_POST
+def reorder_presentation_slides(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk)
+    try:
+        payload = json.loads(request.body)
+        slide_ids = payload.get("slide_ids")
+    except (json.JSONDecodeError, UnicodeDecodeError, AttributeError, TypeError):
+        return JsonResponse({"saved": False, "error": "Ordre des slides invalide."}, status=400)
+    if not isinstance(slide_ids, list) or any(type(slide_id) is not int for slide_id in slide_ids):
+        return JsonResponse({"saved": False, "error": "Ordre des slides invalide."}, status=400)
+    slides = list(presentation.slides.all())
+    if len(slide_ids) != len(slides) or len(set(slide_ids)) != len(slide_ids) or set(slide_ids) != {slide.pk for slide in slides}:
+        return JsonResponse({"saved": False, "error": "La liste des slides a changé. Rechargez la page."}, status=409)
+    slides_by_id = {slide.pk: slide for slide in slides}
+    for order, slide_id in enumerate(slide_ids, start=1):
+        slides_by_id[slide_id].order = order
+    with transaction.atomic():
+        PresentationSlide.objects.bulk_update(slides, ["order"])
+        presentation.save(update_fields=["updated_at"])
+    return JsonResponse({"saved": True})
+
+
+@require_POST
+def delete_presentation(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk)
+    presentation.delete()
+    messages.success(request, "La présentation a été supprimée.")
+    return redirect("project_presentations_index", project_id=presentation.project_id)
+
+
+def _presentation_preview_block(project, slide, content_type, planning, snapshot, consolidation, text_content, plotly_loaded, rida_kind_filter="", rida_priority_filter=""):
+    from django.utils.safestring import mark_safe
+
+    block = {"subtitle": "", "headers": [], "rows": [], "matrix": None, "rich_html": mark_safe(sanitize_rich_text(text_content)) if text_content else ""}
+
+    def clean_export_comment(value):
+        value = re.sub(r"_x000[ad]_", "\n", str(value or ""), flags=re.IGNORECASE)
+        return value.replace("\r\n", "\n").replace("\r", "\n")
+
+    if content_type == PresentationSlide.ContentType.PLANNING and planning:
+        block["subtitle"] = f"{planning.lot.name} · {planning.name}"
+        gantt_html = build_planning_gantt(
+            list(planning.phases.all()), list(planning.milestones.all()),
+            include_plotlyjs="cdn" if not plotly_loaded else False,
+            color_mode=slide.planning_gantt_color_mode, date_mode=slide.planning_gantt_date_mode,
+        )
+        if gantt_html:
+            block["gantt_html"] = mark_safe(gantt_html)
+            plotly_loaded = True
+    elif content_type == PresentationSlide.ContentType.JIRA and snapshot:
+        snapshot_data = snapshot.data or {}
+        groups = snapshot_data.get("result_groups", [])
+        sold_values = snapshot_data.get("label_sold_days", {})
+        block["subtitle"] = f"{snapshot.name} · "
+        if consolidation == PresentationSlide.JiraConsolidation.LABEL:
+            consolidated = {}
+            for group in groups:
+                for label in group.get("labels") or ["Sans label"]:
+                    totals = consolidated.setdefault(label, {key: 0 for key in ("actual_days", "original_estimate_days", "remaining_estimate_days", "landing_days", "delta_days")})
+                    for key in totals:
+                        totals[key] += group.get(key, 0) or 0
+            has_sold = any(value not in (None, "") for value in sold_values.values())
+            block["subtitle"] += "Consolidation par label"
+            block["headers"] = ["Label"] + (["Vendu (j)"] if has_sold else []) + ["Original (j)", "Réel (j)", "Restant (j)", "Atterrissage (j)", "Écart (j)"]
+            for label, totals in sorted(consolidated.items(), key=lambda pair: pair[0].casefold()):
+                sold = sold_values.get(label, "")
+                block["rows"].append([label] + ([f"{float(sold):.1f}" if sold not in (None, "") else "—"] if has_sold else []) + [f"{totals['original_estimate_days']:.1f}", f"{totals['actual_days']:.1f}", f"{totals['remaining_estimate_days']:.1f}", f"{totals['landing_days']:.1f}", f"{totals['delta_days']:+.1f}"])
+            aggregate = {key: sum(row[key] for row in consolidated.values()) for key in ("original_estimate_days", "actual_days", "remaining_estimate_days", "landing_days", "delta_days")}
+            block["rows"].append(["TOTAL"] + (["—"] if has_sold else []) + [f"{aggregate['original_estimate_days']:.1f}", f"{aggregate['actual_days']:.1f}", f"{aggregate['remaining_estimate_days']:.1f}", f"{aggregate['landing_days']:.1f}", f"{aggregate['delta_days']:+.1f}"])
+        else:
+            block["subtitle"] += "Consolidation par issue parente"
+            block["headers"] = ["Issue parente", "Original (j)", "Réel (j)", "Restant (j)", "Atterrissage (j)", "Écart (j)"]
+            block["rows"] = [[group.get("summary") or group.get("key") or "—", f"{group.get('original_estimate_days', 0):.1f}", f"{group.get('actual_days', 0):.1f}", f"{group.get('remaining_estimate_days', 0):.1f}", f"{group.get('landing_days', 0):.1f}", f"{group.get('delta_days', 0):+.1f}"] for group in groups]
+            block["rows"].append(["TOTAL", f"{sum(group.get('original_estimate_days', 0) for group in groups):.1f}", f"{sum(group.get('actual_days', 0) for group in groups):.1f}", f"{sum(group.get('remaining_estimate_days', 0) for group in groups):.1f}", f"{sum(group.get('landing_days', 0) for group in groups):.1f}", f"{sum(group.get('delta_days', 0) for group in groups):+.1f}"])
+    elif content_type == PresentationSlide.ContentType.RISK_MATRIX:
+        risks = list(project.risks.all())
+        impacts, probabilities, matrix_rows = ["Critique", "Fort", "Modéré", "Faible"], ["Critique", "Forte", "Modérée", "Faible"], []
+        for row_index, impact in enumerate(impacts):
+            cells = []
+            for col_index, probability in enumerate(probabilities):
+                severity = (4-row_index) * (4-col_index)
+                color_class = "bg-rose-100" if severity >= 12 else "bg-orange-100" if severity >= 8 else "bg-amber-100" if severity >= 4 else "bg-emerald-100"
+                cells.append({"count": sum(risk.impact == impact and risk.probability == probability for risk in risks), "color_class": color_class})
+            matrix_rows.append({"impact": impact, "cells": cells})
+        block["matrix"] = {"headers": ["Impact / Probabilité", *probabilities], "rows": matrix_rows}
+    elif content_type == PresentationSlide.ContentType.RISKS:
+        block["headers"] = ["Nom", "Impact", "Probabilité", "Tendance", "Dernier commentaire"]
+        risks = project.risks.prefetch_related("comments")
+        block["rows"] = []
+        for risk in risks:
+            last_comment = next(iter(risk.comments.all()), None)
+            block["rows"].append([
+                risk.title,
+                risk.get_impact_display(),
+                risk.get_probability_display(),
+                risk.get_trend_display(),
+                clean_export_comment(last_comment.text) if last_comment else "—",
+            ])
+    elif content_type == PresentationSlide.ContentType.RIDA:
+        block["headers"] = ["Nom", "Responsable", "Type", "Statut", "Échéance", "Dernier commentaire"]
+        entries = project.entries.exclude(status=Entry.Status.DONE).prefetch_related("comments")
+        if rida_kind_filter:
+            entries = entries.filter(kind=rida_kind_filter)
+        if rida_priority_filter:
+            entries = entries.filter(kind=Entry.Kind.ACTION, priority=rida_priority_filter)
+        block["rows"] = []
+        for entry in entries:
+            comments = list(entry.comments.all())
+            last_comment = comments[-1] if comments else None
+            block["rows"].append([
+                entry.measure,
+                entry.owner or "—",
+                entry.get_kind_display(),
+                entry.get_status_display() if entry.status else "—",
+                entry.due_date.strftime("%d/%m/%Y") if entry.due_date else "—",
+                clean_export_comment(last_comment.text) if last_comment else "—",
+            ])
+    elif content_type == PresentationSlide.ContentType.DELIVERABLES:
+        block["headers"] = ["Livrable", "Statut", "Livraison cible", "Livraison estim\u00e9e", "Validation cible", "Validation estim\u00e9e"]
+
+        def display_delivery_date(value):
+            return value.strftime("%d/%m/%Y") if value else "\u2014"
+
+        deliverables = Deliverable.objects.filter(lot__project=project).select_related("lot").order_by(F("delivery_target_date").asc(nulls_last=True), "name")
+        block["rows"] = [[
+            deliverable.name,
+            "Valid\u00e9" if deliverable.status == Deliverable.Status.DELIVERED else deliverable.get_status_display(),
+            display_delivery_date(deliverable.delivery_target_date),
+            display_delivery_date(deliverable.delivery_estimated_date),
+            display_delivery_date(deliverable.validation_target_date),
+            display_delivery_date(deliverable.validation_estimated_date),
+        ] for deliverable in deliverables]
+    return block, plotly_loaded
+
+
+def preview_presentation(request, pk):
+    presentation = get_object_or_404(
+        Presentation.objects.select_related("project").prefetch_related(
+            "slides__planning__phases", "slides__planning__milestones", "slides__planning__lot", "slides__jira_snapshot",
+            "slides__second_planning__phases", "slides__second_planning__milestones", "slides__second_planning__lot", "slides__second_jira_snapshot",
+        ), pk=pk,
+    )
+    preview_slides, plotly_loaded = [], False
+    for slide in presentation.slides.all():
+        slots = [(slide.content_type, slide.planning, slide.jira_snapshot, slide.jira_consolidation, slide.text_content, slide.rida_kind_filter, slide.rida_priority_filter)]
+        if slide.layout == PresentationSlide.Layout.TWO_COLUMNS:
+            slots.append((slide.second_content_type, slide.second_planning, slide.second_jira_snapshot, slide.second_jira_consolidation, slide.second_text_content, slide.second_rida_kind_filter, slide.second_rida_priority_filter))
+        blocks = []
+        for content_type, planning, snapshot, consolidation, text, rida_kind_filter, rida_priority_filter in slots:
+            block, plotly_loaded = _presentation_preview_block(presentation.project, slide, content_type, planning, snapshot, consolidation, text, plotly_loaded, rida_kind_filter, rida_priority_filter)
+            blocks.append(block)
+        preview_slides.append({"title": slide.title or f"Slide {slide.order}", "layout": slide.layout, "blocks": blocks})
+    if not preview_slides:
+        preview_slides = [{"title": presentation.title, "layout": "single", "blocks": [{"subtitle": "Aucun slide n'a été ajouté à cette présentation.", "headers": [], "rows": [], "matrix": None}]}]
+    return render(request, "actions/presentation_preview.html", {"presentation": presentation, "selected_project": presentation.project, "preview_slides": preview_slides, "print_mode": "print-pdf" in request.GET, "active_module": "presentations"})
+
+
+@require_POST
+def export_presentation_pptx(request, pk):
+    """Build an editable 16:9 PowerPoint, embedding planning charts as PNG images."""
+    from pptx import Presentation as PptxPresentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.dml import MSO_THEME_COLOR
+    from pptx.enum.shapes import PP_PLACEHOLDER
+    from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+    from pptx.oxml.xmlchemy import OxmlElement
+    from pptx.oxml.ns import qn
+    from pptx.util import Inches, Pt
+    from html.parser import HTMLParser
+    from .pptx_theme import open_cgi_presentation_template
+
+    presentation = get_object_or_404(
+        Presentation.objects.select_related("project", "project__client").prefetch_related(
+            "slides__planning__phases", "slides__planning__milestones", "slides__planning__lot", "slides__jira_snapshot",
+            "slides__second_planning__phases", "slides__second_planning__milestones", "slides__second_planning__lot", "slides__second_jira_snapshot",
+        ), pk=pk,
+    )
+    try:
+        deck = open_cgi_presentation_template(PptxPresentation)
+    except Exception as exc:
+        return HttpResponse(f"Impossible de charger le thème CGI : {exc}", status=503, content_type="text/plain; charset=utf-8")
+    single_content_layout = next((layout for layout in deck.slide_layouts if layout.name.casefold() == "titre + contenu"), None)
+    two_column_layout = next((layout for layout in deck.slide_layouts if layout.name.casefold() == "2 colonnes"), None)
+    title_slide_layout = next((layout for layout in deck.slide_layouts if layout.name.casefold() == "titre a.2"), None)
+    closing_slide_layout = next((layout for layout in deck.slide_layouts if layout.name.casefold() == "dernière diapo 1"), None)
+    if not all((single_content_layout, two_column_layout, title_slide_layout, closing_slide_layout)):
+        return HttpResponse("Une disposition nécessaire (Titre A.2, Titre + contenu, 2 colonnes ou Dernière diapo 1) est absente du thème CGI.", status=503, content_type="text/plain; charset=utf-8")
+    title_page = deck.slides.add_slide(title_slide_layout)
+    title_page.shapes.title.text = presentation.title
+    client_name = presentation.project.client.name if presentation.project.client_id else ""
+    project_subtitle = f"{client_name} - {presentation.project.name}" if client_name else presentation.project.name
+    subtitle_placeholder = next((shape for shape in title_page.placeholders if shape.placeholder_format.type != PP_PLACEHOLDER.TITLE), None)
+    if subtitle_placeholder:
+        subtitle_placeholder.text = project_subtitle
+    gantt_images = iter(upload.read() for upload in request.FILES.getlist("gantt_pngs"))
+    risk_matrix_upload = request.FILES.get("risk_matrix_png")
+    risk_matrix_png = risk_matrix_upload.read() if risk_matrix_upload else None
+
+    def replace_content_placeholder(placeholder, inserted_shape, nvpr_xpath):
+        """Populate the generic CGI placeholder with a real PowerPoint object."""
+        if not placeholder:
+            return
+        marker = OxmlElement("p:ph")
+        marker.set("type", "obj")
+        marker.set("idx", str(placeholder.placeholder_format.idx))
+        inserted_shape._element.xpath(nvpr_xpath)[0].append(marker)
+        shape_tree = placeholder._element.getparent()
+        shape_tree.remove(inserted_shape._element)
+        shape_tree.replace(placeholder._element, inserted_shape._element)
+
+    def add_text(slide, x, y, w, h, value, size=16, bold=False, color=(51, 65, 85)):
+        box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+        frame = box.text_frame
+        frame.word_wrap = True
+        frame.margin_left = frame.margin_right = Inches(.08)
+        frame.margin_top = frame.margin_bottom = Inches(.04)
+        frame.vertical_anchor = MSO_ANCHOR.TOP
+        frame.text = value
+        for paragraph in frame.paragraphs:
+            paragraph.font.size = Pt(size)
+            paragraph.font.bold = bold
+            paragraph.font.color.theme_color = MSO_THEME_COLOR.ACCENT_1 if color == (79, 70, 229) else MSO_THEME_COLOR.TEXT_1
+        return box
+
+    def add_block(slide, item, x, y, width, height, text_placeholder=None):
+        content_type, planning, snapshot, consolidation, text_content, rida_kind_filter, rida_priority_filter = item
+        if content_type == PresentationSlide.ContentType.RISK_MATRIX:
+            if not risk_matrix_png:
+                raise ValueError("Image PNG de la matrice des risques manquante. Relancez l’export.")
+            import struct
+            image_width, image_height = struct.unpack(">II", risk_matrix_png[16:24])
+            scale = min(width / image_width, height / image_height)
+            fitted_width, fitted_height = image_width * scale, image_height * scale
+            left, top = x + (width - fitted_width) / 2, y + (height - fitted_height) / 2
+            picture = slide.shapes.add_picture(BytesIO(risk_matrix_png), Inches(left), Inches(top), width=Inches(fitted_width), height=Inches(fitted_height))
+            replace_content_placeholder(text_placeholder, picture, "./p:nvPicPr/p:nvPr")
+            return
+        if content_type == PresentationSlide.ContentType.PLANNING and planning:
+            if planning.phases.exists() or planning.milestones.exists():
+                try:
+                    png = BytesIO(next(gantt_images))
+                except StopIteration:
+                    raise ValueError("Image PNG du Gantt manquante. Relancez l’export depuis la page de présentation.")
+                scale = min(width / 1400, height / 650)
+                image_width, image_height = 1400 * scale, 650 * scale
+                left, top = x + (width - image_width) / 2, y + (height - image_height) / 2
+                picture = slide.shapes.add_picture(png, Inches(left), Inches(top), width=Inches(image_width), height=Inches(image_height))
+                replace_content_placeholder(text_placeholder, picture, "./p:nvPicPr/p:nvPr")
+            else:
+                if text_placeholder:
+                    text_placeholder.text = "Aucune donnée de planning."
+                else:
+                    add_text(slide, x, y, width, height, "Aucune donnée de planning.", 13)
+            return
+        block, _ = _presentation_preview_block(presentation.project, slide_obj, content_type, planning, snapshot, consolidation, text_content, False, rida_kind_filter, rida_priority_filter)
+        subtitle = strip_tags(block.get("subtitle") or "")
+        if block.get("rich_html"):
+            class RichContentParser(HTMLParser):
+                def __init__(self):
+                    super().__init__(convert_charrefs=True)
+                    self.blocks, self.runs, self.styles = [], [], []
+                    self.heading = 0
+                    self.list_stack = []
+                    self.table_rows = None
+                    self.table_row = None
+                    self.cell_parts = None
+
+                def flush_paragraph(self):
+                    if self.runs:
+                        list_info = None
+                        if self.list_stack:
+                            current_list = self.list_stack[-1]
+                            if current_list[0] == "ol":
+                                current_list[1] += 1
+                            list_info = (current_list[0], len(self.list_stack) - 1, current_list[1])
+                        self.blocks.append(("paragraph", list_info, self.heading, self.runs))
+                    self.runs = []
+                    self.heading = 0
+
+                def handle_starttag(self, tag, attrs):
+                    if tag in ("p", "div") or tag in ("h1", "h2", "h3", "h4", "h5", "h6") or tag == "li":
+                        self.flush_paragraph()
+                        if tag.startswith("h") and len(tag) == 2:
+                            self.heading = int(tag[1])
+                    if tag in ("ul", "ol"):
+                        self.flush_paragraph()
+                        self.list_stack.append([tag, 0])
+                    if tag in ("b", "strong", "i", "em", "u", "a"):
+                        self.styles.append(tag)
+                    if tag == "table":
+                        self.flush_paragraph()
+                        self.table_rows = []
+                    elif tag == "tr" and self.table_rows is not None:
+                        self.table_row = []
+                    elif tag in ("td", "th") and self.table_row is not None:
+                        self.cell_parts = []
+                    elif tag == "br":
+                        self.runs.append(("\n", tuple(self.styles)))
+
+                def handle_endtag(self, tag):
+                    if tag in ("td", "th") and self.cell_parts is not None:
+                        self.table_row.append("".join(self.cell_parts).strip())
+                        self.cell_parts = None
+                    elif tag == "tr" and self.table_row is not None:
+                        self.table_rows.append(self.table_row)
+                        self.table_row = None
+                    elif tag == "table" and self.table_rows is not None:
+                        self.flush_paragraph()
+                        self.blocks.append(("table", self.table_rows))
+                        self.table_rows = None
+                    if tag in ("p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6"):
+                        self.flush_paragraph()
+                    if tag in ("ul", "ol") and self.list_stack:
+                        self.list_stack.pop()
+                    if tag in ("b", "strong", "i", "em", "u", "a") and tag in self.styles:
+                        self.styles.remove(tag)
+
+                def handle_data(self, data):
+                    if self.cell_parts is not None:
+                        self.cell_parts.append(data)
+                    elif data and (not self.list_stack or data.strip()):
+                        self.runs.append((data, tuple(self.styles)))
+
+            parser = RichContentParser()
+            parser.feed(block["rich_html"])
+            parser.flush_paragraph()
+            box = text_placeholder or slide.shapes.add_textbox(Inches(x), Inches(y), Inches(width), Inches(height))
+            frame = box.text_frame
+            frame.clear()
+            frame.word_wrap = True
+            frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+            frame.margin_left = frame.margin_right = Inches(.08)
+            frame.margin_top = frame.margin_bottom = Inches(.04)
+            first_paragraph = True
+
+            def next_rich_paragraph():
+                nonlocal first_paragraph
+                if first_paragraph:
+                    first_paragraph = False
+                    return frame.paragraphs[0]
+                return frame.add_paragraph()
+
+            def apply_native_list_format(paragraph, list_info):
+                list_type, level, item_number = list_info
+                paragraph.level = min(level, 8)
+                p_pr = paragraph._p.get_or_add_pPr()
+                p_pr.set("marL", str(457200 * (level + 1)))
+                p_pr.set("indent", "-228600")
+                if list_type == "ol":
+                    marker = OxmlElement("a:buAutoNum")
+                    marker.set("type", "arabicPeriod")
+                    marker.set("startAt", str(item_number))
+                else:
+                    marker = OxmlElement("a:buChar")
+                    marker.set("char", "•")
+                p_pr.append(marker)
+
+            if subtitle:
+                paragraph = next_rich_paragraph()
+                run = paragraph.add_run()
+                run.text = subtitle
+                run.font.bold = True
+                run.font.color.theme_color = MSO_THEME_COLOR.ACCENT_1
+                run.font.size = Pt(13)
+
+            for content in parser.blocks:
+                if content[0] == "paragraph":
+                    _, list_info, heading, runs = content
+                    paragraph = next_rich_paragraph()
+                    if list_info:
+                        apply_native_list_format(paragraph, list_info)
+                    paragraph.space_after = Pt(6 if heading else 4)
+                    for text, styles in runs:
+                        pieces = text.split("\n")
+                        for piece_index, piece in enumerate(pieces):
+                            if piece:
+                                run = paragraph.add_run()
+                                run.text = piece
+                                run.font.size = Pt(max(12, 22 - heading * 1.5) if heading else 16)
+                                run.font.bold = heading > 0 or "b" in styles or "strong" in styles
+                                run.font.italic = "i" in styles or "em" in styles
+                                run.font.underline = "u" in styles or "a" in styles
+                            if piece_index < len(pieces) - 1:
+                                paragraph.add_line_break()
+                else:
+                    rows = content[1]
+                    for row_index, row in enumerate(rows):
+                        paragraph = next_rich_paragraph()
+                        paragraph.space_after = Pt(2)
+                        for cell_index, value in enumerate(row):
+                            if cell_index:
+                                separator = paragraph.add_run()
+                                separator.text = "   |   "
+                                separator.font.size = Pt(12)
+                            run = paragraph.add_run()
+                            run.text = value
+                            run.font.size = Pt(12)
+                            run.font.bold = row_index == 0
+            return
+        matrix = block.get("matrix")
+        if matrix:
+            rows = [["Impact / Probabilité", *matrix["headers"][1:]]]
+            rows.extend([[row["impact"], *[str(cell["count"]) for cell in row["cells"]]] for row in matrix["rows"]])
+            headers = []
+        else:
+            headers, rows = block.get("headers", []), block.get("rows", [])
+        if content_type == PresentationSlide.ContentType.JIRA:
+            subtitle = ""
+            original_index = next((index for index, header in enumerate(headers) if str(header).strip().casefold().startswith("original")), None)
+            if original_index is not None:
+                headers = [header for index, header in enumerate(headers) if index != original_index]
+                rows = [[value for index, value in enumerate(row) if index != original_index] for row in rows]
+
+            def format_snapshot_number(value):
+                text = str(value).strip()
+                try:
+                    number = float(text.replace(",", "."))
+                except ValueError:
+                    return value
+                formatted = f"{number:.2f}".replace(".", ",")
+                return f"+{formatted}" if text.startswith("+") and number >= 0 else formatted
+
+            rows = [[row[0], *[format_snapshot_number(value) for value in row[1:]]] if row else row for row in rows]
+        if not rows and not headers:
+            if text_placeholder:
+                text_placeholder.text = subtitle or "Aucun contenu sélectionné."
+            else:
+                add_text(slide, x, y, width, min(height, .5), "Aucun contenu sélectionné.", 13)
+            return
+        table_rows = ([headers] if headers else []) + rows
+        columns = max(1, max(len(row) for row in table_rows))
+        if subtitle:
+            table_rows.insert(0, [subtitle] + [""] * (columns - 1))
+        row_height = .5 if content_type == PresentationSlide.ContentType.DELIVERABLES else .42 if content_type in (PresentationSlide.ContentType.RIDA, PresentationSlide.ContentType.RISKS) else .32
+        table_height = min(height, max(.55, row_height * len(table_rows)))
+        table_shape = slide.shapes.add_table(len(table_rows), columns, Inches(x), Inches(y), Inches(width), Inches(table_height))
+        table = table_shape.table
+        table.first_row = bool(headers)
+        table.horz_banding = False
+        if subtitle and columns > 1:
+            table.cell(0, 0).merge(table.cell(0, columns - 1))
+        header_row = 1 if subtitle and headers else 0
+        status_column = next((index + (1 if subtitle else 0) for index, header in enumerate(headers) if str(header).strip().casefold() == "statut"), None)
+        status_colors = {
+            "a démarrer": ("D0D0D0", "000000"),
+            "à démarrer": ("D0D0D0", "000000"),
+            "en cours": ("F5A623", "000000"),
+            "en validation": ("FFFF00", "000000"),
+            "validé": ("92D050", "000000"),
+            "livré": ("92D050", "000000"),
+        }
+        risk_colors = {
+            "impact": {"critique": "FECACA", "fort": "FED7AA", "mod\u00e9r\u00e9": "FEF3C7", "faible": "DCFCE7"},
+            "probabilit\u00e9": {"critique": "FECACA", "forte": "FED7AA", "mod\u00e9r\u00e9e": "FEF3C7", "faible": "DCFCE7"},
+            "tendance": {"am\u00e9lioration": "DCFCE7", "stable": "E2E8F0", "d\u00e9gradation": "FECACA"},
+        }
+        if content_type == PresentationSlide.ContentType.DELIVERABLES and columns == 6:
+            for column, ratio in zip(table.columns, (.32, .14, .135, .135, .135, .135)):
+                column.width = Inches(width * ratio)
+        elif content_type == PresentationSlide.ContentType.RIDA and columns == 6:
+            for column, ratio in zip(table.columns, (.23, .16, .12, .12, .13, .24)):
+                column.width = Inches(width * ratio)
+        elif content_type == PresentationSlide.ContentType.RISKS and columns == 5:
+            for column, ratio in zip(table.columns, (.28, .13, .15, .15, .29)):
+                column.width = Inches(width * ratio)
+
+        def style_cell_borders(cell, show_left=False, show_right=False):
+            tc_pr = cell._tc.get_or_add_tcPr()
+            edges = ("lnL", "lnR", "lnT", "lnB")
+            edge_tags = {qn(f"a:{edge}") for edge in edges}
+            for existing in list(tc_pr):
+                if existing.tag in edge_tags:
+                    tc_pr.remove(existing)
+            for edge_index, edge in enumerate(edges):
+                line = tc_pr.find(qn(f"a:{edge}"))
+                if line is None:
+                    line = OxmlElement(f"a:{edge}")
+                    # Border elements must precede the cell fill in DrawingML.
+                    tc_pr.insert(edge_index, line)
+                if (edge == "lnL" and not show_left) or (edge == "lnR" and not show_right):
+                    line.append(OxmlElement("a:noFill"))
+                    continue
+                line.set("w", "9525")
+                fill = OxmlElement("a:solidFill")
+                color = OxmlElement("a:srgbClr")
+                color.set("val", "5236AB")
+                fill.append(color)
+                line.append(fill)
+                dash = OxmlElement("a:prstDash")
+                dash.set("val", "solid")
+                line.append(dash)
+        for ri, row in enumerate(table_rows):
+            for ci, value in enumerate(row):
+                cell = table.cell(ri, ci)
+                cell.text = strip_tags(str(value))
+                cell.margin_left = cell.margin_right = Inches(.25 / 2.54)
+                cell.margin_top = cell.margin_bottom = Inches(.13 / 2.54)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                status_color = status_colors.get(str(value).strip().casefold()) if ci == status_column else None
+                is_header = bool(headers) and ri == header_row
+                is_title = bool(subtitle) and ri == 0
+                is_total = bool(row) and str(row[0]).strip().casefold() == "total"
+                risk_color = None
+                if content_type == PresentationSlide.ContentType.RISKS and not (is_header or is_title):
+                    risk_field = str(headers[ci]).strip().casefold() if ci < len(headers) else ""
+                    risk_color = risk_colors.get(risk_field, {}).get(str(value).strip().casefold())
+                if status_color:
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = RGBColor.from_string(status_color[0])
+                elif risk_color:
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = RGBColor.from_string(risk_color)
+                elif is_header or is_title:
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = RGBColor.from_string("5236AB")
+                else:
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = RGBColor(255, 255, 255)
+                style_cell_borders(cell, show_left=ci == 0, show_right=ci == columns - 1)
+                for paragraph in cell.text_frame.paragraphs:
+                    paragraph.font.size = Pt(12)
+                    paragraph.font.bold = is_header or is_title or is_total or (content_type == PresentationSlide.ContentType.DELIVERABLES and ci == 0)
+                    if status_color:
+                        paragraph.font.color.rgb = RGBColor.from_string(status_color[1])
+                    elif is_header or is_title:
+                        paragraph.font.color.theme_color = MSO_THEME_COLOR.LIGHT_1
+                    else:
+                        paragraph.font.color.theme_color = MSO_THEME_COLOR.TEXT_1
+                    if content_type == PresentationSlide.ContentType.JIRA and ci > 0:
+                        paragraph.alignment = PP_ALIGN.RIGHT
+        replace_content_placeholder(text_placeholder, table_shape, "./p:nvGraphicFramePr/p:nvPr")
+
+    try:
+        for slide_obj in presentation.slides.all():
+            is_two_columns = slide_obj.layout == PresentationSlide.Layout.TWO_COLUMNS
+            page = deck.slides.add_slide(two_column_layout if is_two_columns else single_content_layout)
+            page.shapes.title.text = slide_obj.title or f"Slide {slide_obj.order}"
+            slots = [(slide_obj.content_type, slide_obj.planning, slide_obj.jira_snapshot, slide_obj.jira_consolidation, slide_obj.text_content, slide_obj.rida_kind_filter, slide_obj.rida_priority_filter)]
+            if is_two_columns:
+                slots.append((slide_obj.second_content_type, slide_obj.second_planning, slide_obj.second_jira_snapshot, slide_obj.second_jira_consolidation, slide_obj.second_text_content, slide_obj.second_rida_kind_filter, slide_obj.second_rida_priority_filter))
+            title_placeholder_idx = page.shapes.title.placeholder_format.idx
+            body_placeholders = sorted((shape for shape in page.placeholders if shape.placeholder_format.idx != title_placeholder_idx), key=lambda shape: shape.placeholder_format.idx)
+            for slot_index, slot in enumerate(slots):
+                placeholder = body_placeholders[slot_index] if slot_index < len(body_placeholders) else None
+                if placeholder:
+                    x = placeholder.left / Inches(1)
+                    y = placeholder.top / Inches(1)
+                    width = placeholder.width / Inches(1)
+                    height = placeholder.height / Inches(1)
+                else:
+                    x, y, width, height = (.6, 1.4, 12.1, 5.5) if not is_two_columns else ((.6, 1.4, 5.9, 5.5) if slot_index == 0 else (6.8, 1.4, 5.9, 5.5))
+                add_block(page, slot, x, y, width, height, text_placeholder=placeholder)
+    except ValueError as exc:
+        return HttpResponse(str(exc), status=400, content_type="text/plain; charset=utf-8")
+    except Exception as exc:
+        return HttpResponse(f"Impossible de générer le PowerPoint : {exc}", status=503, content_type="text/plain; charset=utf-8")
+    if not presentation.slides.exists():
+        page = deck.slides.add_slide(single_content_layout)
+        page.shapes.title.text = presentation.title
+        empty_content = next(shape for shape in page.placeholders if shape.placeholder_format.idx != page.shapes.title.placeholder_format.idx)
+        empty_content.text = "Aucun slide n'a été ajouté à cette présentation."
+    deck.slides.add_slide(closing_slide_layout)
+    output = BytesIO()
+    deck.save(output)
+    output.seek(0)
+    response = HttpResponse(output.getvalue(), content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+    response["Content-Disposition"] = f'attachment; filename="{slugify(presentation.title) or "presentation"}.pptx"'
+    return response
+
+
+def export_presentation_pdf(request, pk):
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, PageBreak, KeepInFrame
+
+    presentation = get_object_or_404(Presentation.objects.select_related("project").prefetch_related("slides__planning__phases", "slides__planning__milestones", "slides__jira_snapshot"), pk=pk)
+    slides = list(presentation.slides.all())
+    if not slides:
+        slides = [None]
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="SlideTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=26, leading=31, textColor=colors.HexColor("#252a31"), alignment=0, spaceAfter=12*mm))
+    styles.add(ParagraphStyle(name="SlideBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=12, leading=17, textColor=colors.HexColor("#334155"), spaceAfter=4*mm))
+    styles.add(ParagraphStyle(name="SlideLabel", parent=styles["Heading2"], fontSize=15, leading=19, textColor=colors.HexColor("#5554c5"), spaceBefore=2*mm, spaceAfter=4*mm))
+    page_size = (960, 540)  # 16:9
+    buffer = BytesIO()
+    story = []
+
+    def para(value, style="SlideBody"):
+        safe = value or ""
+        safe = re.sub(r"</?(?:div|p|blockquote)[^>]*>", "<br/><br/>", safe, flags=re.I)
+        safe = re.sub(r"<li>", "- ", safe, flags=re.I)
+        safe = re.sub(r"</?(?:ul|ol|li)[^>]*>", "<br/>", safe, flags=re.I)
+        safe = re.sub(r"<strong>", "<b>", safe, flags=re.I).replace("</strong>", "</b>")
+        safe = re.sub(r"<em>", "<i>", safe, flags=re.I).replace("</em>", "</i>")
+        safe = re.sub(r"<br\s*/?>", "<br/>", safe, flags=re.I)
+        safe = re.sub(r"<(?!/?(?:b|strong|i|em|u|br)(?:\\s|>|/))[^>]*>", "", safe, flags=re.I)
+        return Paragraph(safe, styles[style])
+
+    for index, slide in enumerate(slides):
+        slide_story = [Paragraph(escape(slide.title if slide else presentation.title), styles["SlideTitle"])]
+        if slide is None:
+            slide_story.append(Paragraph("Aucun slide n'a été ajouté à cette présentation.", styles["SlideBody"]))
+            story.append(KeepInFrame(page_size[0] - 80, page_size[1] - 76, slide_story, mode="shrink", hAlign="LEFT", vAlign="TOP"))
+            continue
+        project = presentation.project
+        content_type = slide.content_type
+        if content_type == PresentationSlide.ContentType.PLANNING and slide.planning_id:
+            slide_story.append(Paragraph(f"{escape(slide.planning.lot.name)} · {escape(slide.planning.name)}", styles["SlideLabel"]))
+            date_mode = slide.planning_gantt_date_mode
+            rows = [["Élément", "Dates affichées", "Statut"]]
+            phase_progress_colors = {"starting": "#94a3b8", "doing": "#6366f1", "done": "#10b981"}
+            milestone_progress_colors = {"upcoming": "#f59e0b", "validated": "#059669"}
+
+            def format_planning_dates(target_start, target_end, estimated_start, estimated_end):
+                target = f"{target_start:%d/%m/%Y} - {target_end:%d/%m/%Y}"
+                estimated_start = estimated_start or target_start
+                estimated_end = estimated_end or target_end
+                estimated = f"{estimated_start:%d/%m/%Y} - {estimated_end:%d/%m/%Y}"
+                if date_mode == FlashReport.PlanningGanttDateMode.TARGET:
+                    return target
+                if date_mode == FlashReport.PlanningGanttDateMode.ESTIMATED:
+                    return estimated
+                if estimated_start != target_start or estimated_end != target_end:
+                    return f"Cible : {target} / Estimé : {estimated}"
+                return target
+
+            for phase in slide.planning.phases.all():
+                color = phase.color if slide.planning_gantt_color_mode == FlashReport.PlanningGanttColorMode.CUSTOM else phase_progress_colors.get(phase.status, "#6366f1")
+                name = Paragraph(f'<font color="{color}">{escape(phase.name)}</font>', styles["SlideBody"])
+                rows.append([name, format_planning_dates(phase.start_date, phase.end_date, phase.estimated_start_date, phase.estimated_end_date), phase.get_status_display()])
+            for milestone in slide.planning.milestones.all():
+                color = milestone.color if slide.planning_gantt_color_mode == FlashReport.PlanningGanttColorMode.CUSTOM else milestone_progress_colors.get(milestone.status, "#f59e0b")
+                name = Paragraph(f'<font color="{color}">{escape(milestone.name)}</font>', styles["SlideBody"])
+                rows.append([name, format_planning_dates(milestone.due_date, milestone.due_date, milestone.estimated_due_date, milestone.estimated_due_date), milestone.get_status_display()])
+            slide_story.append(Table([[cell if isinstance(cell, Paragraph) else para(escape(str(cell))) for cell in row] for row in rows], colWidths=[300, 410, 170], repeatRows=1, style=[("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("TEXTCOLOR",(0,0),(-1,0),colors.HexColor("#3730a3")),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#dbe1ea")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),8),("BOTTOMPADDING",(0,0),(-1,-1),8)]))
+        elif content_type == PresentationSlide.ContentType.JIRA and slide.jira_snapshot_id:
+            data = slide.jira_snapshot.data or {}
+            groups = data.get("result_groups", [])
+            sold_values = data.get("label_sold_days", {})
+            if slide.jira_consolidation == PresentationSlide.JiraConsolidation.LABEL:
+                consolidated = {}
+                for group in groups:
+                    for label in group.get("labels") or ["Sans label"]:
+                        totals = consolidated.setdefault(label, {key: 0 for key in ("actual_days", "original_estimate_days", "remaining_estimate_days", "landing_days", "delta_days")})
+                        for key in totals:
+                            totals[key] += group.get(key, 0) or 0
+                has_sold = any(value not in (None, "") for value in sold_values.values())
+                rows = [["Label", *( ["Vendu (j)"] if has_sold else []), "Original (j)", "Réel (j)", "Restant (j)", "Atterrissage (j)", "Écart (j)"]]
+                for label, totals in sorted(consolidated.items(), key=lambda item: item[0].casefold()):
+                    sold = sold_values.get(label, "")
+                    values = [label, *([f"{float(sold):.1f}" if sold not in (None, "") else "—"] if has_sold else []), f"{totals['original_estimate_days']:.1f}", f"{totals['actual_days']:.1f}", f"{totals['remaining_estimate_days']:.1f}", f"{totals['landing_days']:.1f}", f"{totals['delta_days']:+.1f}"]
+                    rows.append(values)
+                aggregate = {key: sum(item[key] for item in consolidated.values()) for key in ("original_estimate_days", "actual_days", "remaining_estimate_days", "landing_days", "delta_days")}
+                rows.append(["TOTAL", *(["—"] if has_sold else []), f"{aggregate['original_estimate_days']:.1f}", f"{aggregate['actual_days']:.1f}", f"{aggregate['remaining_estimate_days']:.1f}", f"{aggregate['landing_days']:.1f}", f"{aggregate['delta_days']:+.1f}"])
+                col_widths = [205] + ([95] if has_sold else []) + [116] * 5
+                consolidation_label = "Consolidation par label"
+            else:
+                rows = [["Issue parente", "Original (j)", "Réel (j)", "Restant (j)", "Atterrissage (j)", "Écart (j)"]]
+                rows += [[g.get("summary") or g.get("key") or "—", f"{g.get('original_estimate_days',0):.1f}", f"{g.get('actual_days',0):.1f}", f"{g.get('remaining_estimate_days',0):.1f}", f"{g.get('landing_days',0):.1f}", f"{g.get('delta_days',0):+.1f}"] for g in groups]
+                rows.append(["TOTAL", f"{sum(g.get('original_estimate_days',0) for g in groups):.1f}", f"{sum(g.get('actual_days',0) for g in groups):.1f}", f"{sum(g.get('remaining_estimate_days',0) for g in groups):.1f}", f"{sum(g.get('landing_days',0) for g in groups):.1f}", f"{sum(g.get('delta_days',0) for g in groups):+.1f}"])
+                col_widths = [280,120,110,110,130,100]
+                consolidation_label = "Consolidation par issue parente"
+            slide_story.append(Paragraph(f"{escape(slide.jira_snapshot.name)} · {consolidation_label}", styles["SlideLabel"]))
+            jira_table_style = [("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("BACKGROUND",(0,-1),(-1,-1),colors.HexColor("#f1f5f9")),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#dbe1ea")),("ALIGN",(1,1),(-1,-1),"RIGHT"),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6)]
+            slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=col_widths, repeatRows=1, style=jira_table_style))
+        elif content_type == PresentationSlide.ContentType.RISK_MATRIX:
+            risks = list(project.risks.all())
+            levels = ["Critique", "Fort", "Modéré", "Faible"]
+            probs = ["Critique", "Forte", "Modérée", "Faible"]
+            rows = [["Impact / Probabilité", *probs]]
+            for impact in levels:
+                rows.append([impact] + [str(sum(1 for r in risks if r.impact == impact and r.probability == prob)) for prob in probs])
+            matrix_styles = [("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("BACKGROUND",(0,1),(0,-1),colors.HexColor("#f1f5f9")),("GRID",(0,0),(-1,-1),1,colors.white),("ALIGN",(0,0),(-1,-1),"CENTER"),("VALIGN",(0,0),(-1,-1),"MIDDLE")]
+            for row_index in range(4):
+                for col_index in range(4):
+                    severity = (4-row_index) * (4-col_index)
+                    cell_color = "#fecaca" if severity >= 12 else "#fed7aa" if severity >= 8 else "#fef3c7" if severity >= 4 else "#dcfce7"
+                    matrix_styles.append(("BACKGROUND", (col_index+1,row_index+1), (col_index+1,row_index+1), colors.HexColor(cell_color)))
+            slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=[210]+[180]*4, rowHeights=[45]*5, style=matrix_styles))
+        elif content_type in (PresentationSlide.ContentType.RISKS, PresentationSlide.ContentType.RIDA, PresentationSlide.ContentType.DELIVERABLES):
+            if content_type == PresentationSlide.ContentType.RISKS:
+                col_widths = [115, 440, 275]
+                items = [(r.reference, r.title, f"Impact {r.impact} · Probabilité {r.probability} · {r.trend}") for r in project.risks.all()]
+                headers = ["Réf.", "Risque", "Niveau"]
+            elif content_type == PresentationSlide.ContentType.RIDA:
+                col_widths = [115, 440, 275]
+                items = [(e.reference, e.measure, f"{e.get_kind_display()} · {e.owner or '—'} · {e.get_status_display() if e.status else '—'}") for e in project.entries.all()]
+                headers = ["Réf.", "Élément RIDA", "Responsable / statut"]
+            else:
+                items = [(d.name, "Valid\u00e9" if d.status == Deliverable.Status.DELIVERED else d.get_status_display(), d.delivery_target_date.strftime("%d/%m/%Y") if d.delivery_target_date else "\u2014", d.delivery_estimated_date.strftime("%d/%m/%Y") if d.delivery_estimated_date else "\u2014", d.validation_target_date.strftime("%d/%m/%Y") if d.validation_target_date else "\u2014", d.validation_estimated_date.strftime("%d/%m/%Y") if d.validation_estimated_date else "\u2014") for d in Deliverable.objects.filter(lot__project=project).select_related("lot").order_by(F("delivery_target_date").asc(nulls_last=True), "name")]
+                headers = ["Livrable", "Statut", "Livraison cible", "Livraison estim\u00e9e", "Validation cible", "Validation estim\u00e9e"]
+                col_widths = [260, 100, 130, 130, 130, 130]
+            rows = [headers] + [list(row) for row in items]
+            slide_story.append(Table([[para(escape(str(c))) for c in row] for row in rows], colWidths=col_widths, repeatRows=1, style=[("BACKGROUND",(0,0),(-1,0),colors.HexColor("#eef2ff")),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#dbe1ea")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),7),("BOTTOMPADDING",(0,0),(-1,-1),7)]))
+        rich_text_contents = [content for content in (slide.text_content, slide.second_text_content if slide.layout == PresentationSlide.Layout.TWO_COLUMNS else "") if content]
+        if rich_text_contents:
+            slide_story.append(Spacer(1, 10*mm))
+            for rich_text in rich_text_contents:
+                slide_story.append(para(rich_text))
+        story.append(KeepInFrame(page_size[0] - 80, page_size[1] - 76, slide_story, mode="shrink", hAlign="LEFT", vAlign="TOP"))
+        if index < len(slides) - 1:
+            story.append(PageBreak())
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor("#64748b"))
+        canvas.setFont("Helvetica", 9)
+        canvas.drawString(40, 22, f"{presentation.project.name} · {presentation.title}")
+        canvas.drawRightString(page_size[0]-40, 22, f"{doc.page} / {len(slides)}")
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(buffer, pagesize=page_size, leftMargin=40, rightMargin=40, topMargin=38, bottomMargin=38, title=presentation.title, author=presentation.project.name)
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{slugify(presentation.title) or "presentation"}.pdf"'
+    return response
 
 def project_for_id(value):
     try:
@@ -120,6 +959,7 @@ def project_home(request, project_id):
         "open_count": entries.filter(kind=Entry.Kind.ACTION).exclude(status=Entry.Status.DONE).count(),
         "risk_count": selected_project.risks.count(),
         "flash_report_count": selected_project.flash_reports.count(),
+        "presentation_count": selected_project.presentations.count(),
         "meeting_count": selected_project.meetings.count(),
         "home_week_days": home_week_days,
         "upcoming_meetings": upcoming_meetings.filter(meeting_date__gt=home_week_end),
@@ -1316,6 +2156,26 @@ def delete_flash_report(request, pk):
     report.delete()
     messages.success(request, "Flash report supprimé.")
     return redirect("global_flash_report_index")
+
+
+@require_POST
+def duplicate_flash_report(request, pk):
+    original = get_object_or_404(FlashReport.objects.prefetch_related("jira_snapshots", "planning_plans"), pk=pk)
+    duplicate = FlashReport.objects.create(
+        project=original.project,
+        title=f"{original.title[:192]} (copie)",
+        report_date=original.report_date,
+        weather=original.weather,
+        trend=original.trend,
+        **{field: getattr(original, field) for field in FlashReport.RICH_TEXT_FIELDS},
+        planning_gantt_color_mode=original.planning_gantt_color_mode,
+        planning_gantt_date_mode=original.planning_gantt_date_mode,
+        jira_consolidation=original.jira_consolidation,
+    )
+    duplicate.jira_snapshots.set(original.jira_snapshots.all())
+    duplicate.planning_plans.set(original.planning_plans.all())
+    messages.success(request, "Le flash report a été dupliqué.")
+    return redirect("edit_flash_report", pk=duplicate.pk)
 
 
 def meeting_index(request, project_id):

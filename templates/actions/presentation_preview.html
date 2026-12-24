@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Prévisualisation · {{ presentation.title }}{% endblock %}
+{% block main_width %}max-w-none{% endblock %}
+{% block content %}
+{% if not print_mode %}<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">{% endif %}
+<style>
+  #presentation-deck{position:fixed;inset:0;z-index:40;width:100vw;height:100vh;height:100dvh;background:#f7f8fa;color:#252a31}
+  #presentation-deck .slides section{height:100%;text-align:left}
+  .deck-page{box-sizing:border-box;display:flex;height:100%;flex-direction:column;overflow:hidden;border:1px solid #dbe1ea;border-radius:20px;background:#fff;padding:56px 64px 42px;box-shadow:0 12px 35px rgba(27,39,51,.08)}
+  .deck-page-header{flex:none;border-bottom:1px solid #e2e8f0;padding-bottom:24px}
+  .deck-page-body{min-height:0;flex:1;overflow:auto;padding-top:24px}
+  .deck-page-body.two-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;overflow:hidden}
+  .preview-block{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid #e2e8f0;padding-right:24px}
+  .preview-block:last-child{border-right:0;padding-right:0}
+  .preview-block:only-child{border:0;padding:0}
+  .preview-block-content{min-height:0;flex:1;overflow:auto}
+  .preview-richtext{height:100%;overflow:hidden;color:#334155;font-size:24px;line-height:1.45;overflow-wrap:anywhere}
+  .preview-richtext *:not(table):not(thead):not(tbody):not(tfoot):not(tr):not(th):not(td){font-size:inherit!important;line-height:inherit!important}
+  .preview-richtext p{margin:0 0 .65em}.preview-richtext ul{list-style:disc;padding-left:1.4em}.preview-richtext ol{list-style:decimal;padding-left:1.4em}
+  .preview-richtext table{width:100%;border-collapse:collapse;font-size:.78em;line-height:1.3}
+  .preview-richtext th,.preview-richtext td{border:1px solid #cbd5e1;padding:.45em .6em;text-align:left;vertical-align:top}
+  .preview-richtext thead th{background:#eef2ff;color:#3730a3}
+  .preview-gantt{width:100%;min-height:300px}
+  .preview-gantt .plotly-graph-div{max-width:100%}
+  .preview-table{width:100%;border-collapse:collapse;font-size:21px}
+  .preview-table th{background:#eef2ff;color:#3730a3;font-weight:700;text-align:left}
+  .preview-table th,.preview-table td{border-bottom:1px solid #dbe1ea;padding:14px 16px;vertical-align:top}
+  .preview-table tr:last-child td{background:#f1f5f9;font-weight:700}
+  .preview-matrix td,.preview-matrix th{text-align:center}
+  .deck-toolbar{position:fixed;top:14px;left:16px;z-index:80;display:flex;align-items:center;gap:12px;border:1px solid #dbe1ea;border-radius:12px;background:rgba(255,255,255,.94);padding:8px 12px;box-shadow:0 4px 18px rgba(27,39,51,.08);font:500 14px/1.3 Inter,ui-sans-serif,system-ui,sans-serif}
+  .deck-toolbar a{color:#5554c5;text-decoration:none}.deck-toolbar a:hover{text-decoration:underline}
+  .deck-toolbar .print-action{border:1px solid #dbe1ea;border-radius:8px;padding:6px 9px;color:#334155}
+  .deck-toolbar-title{max-width:min(42vw,520px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569}
+  #presentation-deck .slide-number{right:18px;bottom:12px;color:#64748b;font-size:14px}
+  #presentation-deck .controls{color:#5d5ce2}
+  #presentation-deck .progress{color:#5d5ce2}
+  .print-pages{display:none}
+  {% if print_mode %}@page{size:13.333in 7.5in;margin:0}{% endif %}
+  {% if print_mode %}
+  .print-pages{display:block;padding:24px;background:#e2e8f0}
+  .print-page{width:min(1280px,100%);height:auto;aspect-ratio:16/9;margin:0 auto 24px;box-shadow:0 4px 18px rgba(27,39,51,.12)}
+  {% endif %}
+  @media(max-width:900px){.deck-page-body.two-columns{gap:16px}.preview-block{padding-right:14px}.preview-richtext{font-size:22px}}
+  @media(max-width:700px){.deck-page{padding:58px 22px 36px;border-radius:0}.deck-page-header{padding-bottom:16px}.deck-page-body{padding-top:16px}.deck-page-body.two-columns{gap:10px}.preview-block{padding-right:8px}.preview-table{font-size:15px}.preview-table th,.preview-table td{padding:8px}.preview-richtext{font-size:19px}.deck-toolbar-title{max-width:36vw}}
+  @media print{html,body{width:13.333in!important;height:auto!important;margin:0!important;background:#fff!important} body>aside,#app-shell>div,#app-shell main>header,#toast-stack,.deck-toolbar{display:none!important} #app-shell{min-height:0!important;padding:0!important} #app-shell main{width:13.333in!important;max-width:none!important;margin:0!important;padding:0!important} .print-pages{display:block!important;padding:0!important;background:#fff!important} .print-page{display:flex!important;width:13.333in!important;height:7.5in!important;min-height:7.5in!important;max-width:none!important;aspect-ratio:auto!important;margin:0!important;padding:38px!important;border:0!important;border-radius:0!important;box-shadow:none!important;break-after:page;page-break-after:always;overflow:hidden!important} .print-page:last-child{break-after:auto;page-break-after:auto} .print-page .deck-page-header{padding-bottom:18px} .print-page .deck-page-body{overflow:hidden!important;padding-top:16px} .print-page .preview-block-content,.print-page .preview-richtext{overflow:visible!important} .print-page .preview-richtext{height:auto!important} }
+</style>
+<div class="deck-toolbar">
+  <a href="{% url 'presentation_edit' presentation.pk %}" aria-label="Retour à l’édition de la présentation" title="Retour à l’édition">← Édition</a>
+  <a class="print-action" href="{% url 'preview_presentation' presentation.pk %}?print-pdf" title="Imprimer tous les slides ou les enregistrer en PDF">Imprimer / PDF</a>
+  <span class="deck-toolbar-title" title="{{ presentation.project.name }} · {{ presentation.title }}">{{ presentation.project.name }} · {{ presentation.title }}</span>
+</div>
+{% if print_mode %}
+<div class="print-pages" id="presentation-print-deck">
+  {% for slide in preview_slides %}{% include "actions/partials/presentation_slide.html" with slide=slide presentation=presentation print_mode=print_mode %}{% endfor %}
+</div>
+{% else %}
+<div class="reveal" id="presentation-deck">
+  <div class="slides">
+    {% for slide in preview_slides %}
+    <section aria-label="Slide {{ forloop.counter }} sur {{ preview_slides|length }}">
+      {% include "actions/partials/presentation_slide.html" with slide=slide presentation=presentation print_mode=print_mode %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% if not print_mode %}
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script>
+(() => {
+  const deck = document.getElementById('presentation-deck');
+  if (!deck || !window.Reveal) return;
+  const printMode = new URLSearchParams(window.location.search).has('print-pdf');
+  const resizeVisibleCharts = () => {
+    if (!window.Plotly) return;
+    const selector = printMode ? '.slides section .plotly-graph-div' : '.slides section.present .plotly-graph-div';
+    deck.querySelectorAll(selector).forEach((chart) => Plotly.Plots.resize(chart));
+  };
+  const fitRichText = () => {
+    const selector = printMode ? '.slides section .preview-richtext' : '.slides section.present .preview-richtext';
+    deck.querySelectorAll(selector).forEach((box) => {
+    let size = 34;
+    const minSize = box.closest('.deck-page-body.two-columns') ? 16 : 20;
+    box.style.fontSize = `${size}px`;
+    while (size > minSize && box.scrollHeight > box.clientHeight) {
+      size -= 1;
+      box.style.fontSize = `${size}px`;
+    }
+    box.style.overflowY = box.scrollHeight > box.clientHeight ? 'auto' : 'hidden';
+    });
+  };
+  Reveal.initialize({
+    width: 1600,
+    height: 900,
+    margin: 0.045,
+    minScale: 0.2,
+    maxScale: 1.5,
+    controls: true,
+    progress: true,
+    slideNumber: 'c / t',
+    keyboard: true,
+    touch: true,
+    hash: false,
+    center: false,
+    transition: 'slide',
+    backgroundTransition: 'fade',
+  }).then(() => {
+    const refreshSlide = () => requestAnimationFrame(() => setTimeout(() => { resizeVisibleCharts(); fitRichText(); }, 80));
+    refreshSlide();
+    Reveal.on('slidechanged', refreshSlide);
+    Reveal.on('resize', refreshSlide);
+    const pptxToken = new URLSearchParams(window.location.search).get('pptx-export');
+    if (pptxToken) {
+      (async () => {
+        try {
+          const images = [];
+          const slides = Reveal.getSlides();
+          for (let index = 0; index < slides.length; index += 1) {
+            Reveal.slide(index);
+            await new Promise((resolve) => setTimeout(resolve, 180));
+            const charts = slides[index].querySelectorAll('.preview-gantt .js-plotly-plot');
+            for (const chart of charts) {
+              chart.style.width = '1400px';
+              chart.style.height = '650px';
+              await Plotly.Plots.resize(chart);
+              const png = await Plotly.toImage(chart, {format: 'png', width: 1400, height: 650, scale: 1});
+              images.push(await (await fetch(png)).blob());
+            }
+          }
+          window.opener?.postMessage({type: 'presentation-pptx-images', token: pptxToken, images}, window.location.origin);
+        } catch (error) {
+          window.opener?.postMessage({type: 'presentation-pptx-error', token: pptxToken, error: error.message}, window.location.origin);
+        }
+      })();
+    }
+    if (printMode) setTimeout(() => { resizeVisibleCharts(); fitRichText(); window.print(); }, 700);
+  });
+})();
+</script>
+{% else %}
+<script>
+(() => {
+  const printDeck = document.getElementById('presentation-print-deck');
+  if (!printDeck) return;
+  const resizeCharts = () => {
+    if (!window.Plotly) return Promise.resolve();
+    return Promise.all(Array.from(printDeck.querySelectorAll('.plotly-graph-div'), (chart) => Plotly.Plots.resize(chart)));
+  };
+  const fitRichText = () => printDeck.querySelectorAll('.preview-richtext').forEach((box) => {
+    let size = 34;
+    const minSize = box.closest('.deck-page-body.two-columns') ? 16 : 20;
+    box.style.fontSize = `${size}px`;
+    while (size > minSize && box.scrollHeight > box.clientHeight) {
+      size -= 1;
+      box.style.fontSize = `${size}px`;
+    }
+  });
+  const printAllSlides = async () => {
+    await resizeCharts();
+    fitRichText();
+    requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+  };
+  if (document.readyState === 'complete') printAllSlides();
+  else window.addEventListener('load', printAllSlides, { once: true });
+})();
+</script>
+{% endif %}
+{% endblock %}

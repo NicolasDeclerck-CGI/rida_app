@@ -427,6 +427,85 @@ class FlashReport(models.Model):
         return self.title
 
 
+class Presentation(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="presentations", verbose_name="Projet")
+    title = models.CharField("Titre", max_length=200)
+    created_at = models.DateTimeField("Créée le", auto_now_add=True)
+    updated_at = models.DateTimeField("Modifiée le", auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        verbose_name = "présentation"
+        verbose_name_plural = "présentations"
+
+    def __str__(self):
+        return self.title
+
+
+class PresentationSlide(models.Model):
+    class Layout(models.TextChoices):
+        SINGLE = "single", "Un contenu"
+        TWO_COLUMNS = "two_columns", "Deux colonnes"
+
+    class JiraConsolidation(models.TextChoices):
+        PARENT = "parent", "Par issue parente"
+        LABEL = "label", "Par label"
+
+    class RidaKindFilter(models.TextChoices):
+        ALL = "", "Tous les types"
+        ACTION = Entry.Kind.ACTION, "Action"
+        INFORMATION = Entry.Kind.INFORMATION, "Information"
+        DECISION = Entry.Kind.DECISION, "Décision"
+
+    class RidaPriorityFilter(models.TextChoices):
+        ALL = "", "Toutes les priorités"
+        CRITICAL = Entry.Priority.CRITICAL, "Critique"
+        HIGH = Entry.Priority.HIGH, "Haute"
+        LOW = Entry.Priority.LOW, "Faible"
+
+    class ContentType(models.TextChoices):
+        NONE = "", "Aucun contenu projet"
+        TEXT = "text", "Texte riche"
+        PLANNING = "planning", "Planning"
+        JIRA = "jira", "Consolidation snapshot Jira"
+        RISK_MATRIX = "risk_matrix", "Matrice des risques"
+        RISKS = "risks", "Liste des risques"
+        RIDA = "rida", "RIDA"
+        DELIVERABLES = "deliverables", "Livrables"
+
+    presentation = models.ForeignKey(Presentation, on_delete=models.CASCADE, related_name="slides")
+    order = models.PositiveIntegerField("Ordre", default=1)
+    title = models.CharField("Titre du slide", max_length=200, blank=True)
+    layout = models.CharField("Disposition", max_length=20, choices=Layout.choices, default=Layout.SINGLE)
+    content_type = models.CharField("Contenu projet", max_length=20, choices=ContentType.choices, blank=True)
+    planning = models.ForeignKey("ProjectPlan", on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides")
+    jira_snapshot = models.ForeignKey(JiraExportSnapshot, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides")
+    jira_consolidation = models.CharField("Consolidation Jira", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.PARENT)
+    rida_kind_filter = models.CharField("Type d’élément RIDA", max_length=20, choices=RidaKindFilter.choices, blank=True, default="")
+    rida_priority_filter = models.CharField("Priorité des actions RIDA", max_length=10, choices=RidaPriorityFilter.choices, blank=True, default="")
+    planning_gantt_color_mode = models.CharField("Couleurs du Gantt", max_length=10, choices=FlashReport.PlanningGanttColorMode.choices, default=FlashReport.PlanningGanttColorMode.PROGRESS)
+    planning_gantt_date_mode = models.CharField("Dates du Gantt", max_length=10, choices=FlashReport.PlanningGanttDateMode.choices, default=FlashReport.PlanningGanttDateMode.CURRENT)
+    text_content = models.TextField("Texte riche", blank=True)
+    second_content_type = models.CharField("Contenu projet, colonne 2", max_length=20, choices=ContentType.choices, blank=True)
+    second_planning = models.ForeignKey("ProjectPlan", on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides_second")
+    second_jira_snapshot = models.ForeignKey(JiraExportSnapshot, on_delete=models.SET_NULL, null=True, blank=True, related_name="presentation_slides_second")
+    second_jira_consolidation = models.CharField("Consolidation Jira, colonne 2", max_length=10, choices=JiraConsolidation.choices, default=JiraConsolidation.PARENT)
+    second_rida_kind_filter = models.CharField("Type d’élément RIDA, colonne 2", max_length=20, choices=RidaKindFilter.choices, blank=True, default="")
+    second_rida_priority_filter = models.CharField("Priorité des actions RIDA, colonne 2", max_length=10, choices=RidaPriorityFilter.choices, blank=True, default="")
+    second_text_content = models.TextField("Texte riche, colonne 2", blank=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def save(self, *args, **kwargs):
+        self.text_content = sanitize_rich_text(self.text_content)
+        self.second_text_content = sanitize_rich_text(self.second_text_content)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title or f"Slide {self.order}"
+
+
 class ProjectPhase(models.Model):
     class Status(models.TextChoices):
         STARTING = "starting", "A débuter"

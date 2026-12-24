@@ -1,10 +1,15 @@
 from html import escape
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 
 class _RichTextSanitizer(HTMLParser):
-    ALLOWED_TAGS = {"p", "div", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote"}
-    VOID_TAGS = {"br"}
+    ALLOWED_TAGS = {
+        "p", "div", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "sub", "sup",
+        "ul", "ol", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+        "a", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
+    }
+    VOID_TAGS = {"br", "hr", "col"}
     BLOCKED_TAGS = {"script", "style", "iframe", "object"}
 
     def __init__(self):
@@ -21,7 +26,25 @@ class _RichTextSanitizer(HTMLParser):
         if tag in self.BLOCKED_TAGS:
             self.blocked = 1
         elif tag in self.ALLOWED_TAGS:
-            self.parts.append(f"<{tag}>")
+            safe_attrs = []
+            attr_values = dict(attrs)
+            if tag == "a":
+                href = (attr_values.get("href") or "").strip()
+                parsed = urlsplit(href)
+                if href and parsed.scheme.lower() in {"http", "https", "mailto"}:
+                    safe_attrs.append(f'href="{escape(href, quote=True)}"')
+                elif href and not parsed.scheme and not href.startswith("//") and "\\" not in href:
+                    safe_attrs.append(f'href="{escape(href, quote=True)}"')
+                title = attr_values.get("title")
+                if title:
+                    safe_attrs.append(f'title="{escape(title, quote=True)}"')
+            elif tag in {"td", "th"}:
+                for name in ("colspan", "rowspan"):
+                    value = attr_values.get(name, "")
+                    if value.isdigit() and 1 <= int(value) <= 100:
+                        safe_attrs.append(f'{name}="{value}"')
+            attr_text = f" {' '.join(safe_attrs)}" if safe_attrs else ""
+            self.parts.append(f"<{tag}{attr_text}>")
             if tag not in self.VOID_TAGS:
                 self.stack.append(tag)
 

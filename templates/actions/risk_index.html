@@ -74,7 +74,7 @@
   };
   const ctxForMeasure = document.createElement('canvas').getContext('2d');
   if (!ctxForMeasure) return;
-  const labelWidth = 210, cellWidth = 285, titleHeight = 112, headerHeight = 62;
+  const labelWidth = 210, cellWidth = 285, titleHeight = 0, headerHeight = 62;
   const rowHeights = impactRows.map((row) => Math.max(142, ...row.cells.map((cell) => 34 + cell.risks.length * 38)));
   const matrixWidth = labelWidth + cellWidth * probabilities.length;
   const width = Math.max(matrixWidth, detailColumns.reduce((sum, column) => sum + column.width, 0));
@@ -88,7 +88,7 @@
   const detailsTop = matrixBottom + 34;
   const height = detailsTop + detailTitleHeight + detailHeaderHeight + detailRowLayouts.reduce((sum, row) => sum + row.height, 0) + 2;
 
-  const exportPng = (part) => {
+  const exportPng = (part, {download = true, token = ''} = {}) => {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -98,15 +98,6 @@
     ctx.scale(scale, scale);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
-
-    ctx.fillStyle = '#252a31';
-    ctx.font = 'bold 28px Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Matrice des risques', 24, 35);
-    ctx.font = '16px Arial, sans-serif';
-    ctx.fillStyle = '#68737d';
-    ctx.fillText(table.dataset.project || '', 24, 73);
 
     ctx.fillStyle = '#f2f4f7';
     ctx.fillRect(0, titleHeight, width, headerHeight);
@@ -232,7 +223,14 @@
     outputContext.drawImage(canvas, 0, cropTop * scale, width * scale, cropHeight * scale, 0, 0, width * scale, cropHeight * scale);
 
     output.toBlob((blob) => {
-      if (!blob) return;
+      if (!blob) {
+        if (!download) window.opener?.postMessage({type:'presentation-pptx-risk-matrix-error', token, error:'La matrice n’a pas pu être exportée en PNG.'}, window.location.origin);
+        return;
+      }
+      if (!download) {
+        window.opener?.postMessage({type:'presentation-pptx-risk-matrix', token, image:blob}, window.location.origin);
+        return;
+      }
       const link = document.createElement('a');
       const slug = (table.dataset.project || 'projet').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
       link.download = `${part === 'matrix' ? 'Matrice-risques' : 'Liste-risques'}-${slug}.png`;
@@ -244,6 +242,8 @@
 
   matrixButton.addEventListener('click', () => exportPng('matrix'));
   listButton.addEventListener('click', () => exportPng('list'));
+  const pptxToken = new URLSearchParams(window.location.search).get('presentation-pptx-matrix');
+  if (pptxToken) exportPng('matrix', {download:false, token:pptxToken});
 })();
 </script>
 {% endblock %}

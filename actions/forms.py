@@ -3,7 +3,7 @@ from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 import re
-from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
+from .models import Client, Comment, Deliverable, ProjectLot, ProjectPlan, Entry, FlashReport, JiraExportSnapshot, Meeting, Project, ProjectMilestone, ProjectPhase, Presentation, PresentationSlide, Risk, RiskComment, TodoComment, TodoTask, UsefulLink
 from .richtext import sanitize_rich_text
 
 
@@ -295,6 +295,97 @@ class FlashReportForm(forms.ModelForm):
             if field_name in cleaned_data:
                 cleaned_data[field_name] = sanitize_rich_text(cleaned_data[field_name])
         return cleaned_data
+
+
+class PresentationForm(forms.ModelForm):
+    class Meta:
+        model = Presentation
+        fields = ["project", "title"]
+        widgets = {"project": forms.Select(attrs={"class": "field"}), "title": forms.TextInput(attrs={"class": "field", "placeholder": "Ex. Comité de pilotage"})}
+
+
+class PresentationSlideForm(forms.ModelForm):
+    class Meta:
+        model = PresentationSlide
+        fields = ["title", "layout", "content_type", "planning", "jira_snapshot", "jira_consolidation", "rida_kind_filter", "rida_priority_filter", "planning_gantt_color_mode", "planning_gantt_date_mode", "text_content", "second_content_type", "second_planning", "second_jira_snapshot", "second_jira_consolidation", "second_rida_kind_filter", "second_rida_priority_filter", "second_text_content"]
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "field", "placeholder": "Titre du slide"}),
+            "layout": forms.Select(attrs={"class": "field", "data-slide-layout": "true"}),
+            "content_type": forms.Select(attrs={"class": "field", "data-slide-content": "true"}),
+            "planning": forms.Select(attrs={"class": "field"}),
+            "jira_snapshot": forms.Select(attrs={"class": "field"}),
+            "jira_consolidation": forms.Select(attrs={"class": "field"}),
+            "rida_kind_filter": forms.Select(attrs={"class": "field"}),
+            "rida_priority_filter": forms.Select(attrs={"class": "field"}),
+            "planning_gantt_color_mode": forms.Select(attrs={"class": "field"}),
+            "planning_gantt_date_mode": forms.Select(attrs={"class": "field"}),
+            "text_content": forms.Textarea(attrs={"class": "field", "rows": 5, "data-rich-source": "true", "placeholder": "Ajouter du texte, des listes ou des liens…"}),
+            "second_content_type": forms.Select(attrs={"class": "field", "data-slide-content": "true", "data-slot": "second"}),
+            "second_planning": forms.Select(attrs={"class": "field"}),
+            "second_jira_snapshot": forms.Select(attrs={"class": "field"}),
+            "second_jira_consolidation": forms.Select(attrs={"class": "field"}),
+            "second_rida_kind_filter": forms.Select(attrs={"class": "field"}),
+            "second_rida_priority_filter": forms.Select(attrs={"class": "field"}),
+            "second_text_content": forms.Textarea(attrs={"class": "field", "rows": 5, "data-rich-source": "true", "placeholder": "Ajouter du texte, des listes ou des liens…"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        presentation = kwargs.pop("presentation")
+        super().__init__(*args, **kwargs)
+        self.fields["planning"].queryset = ProjectPlan.objects.filter(lot__project=presentation.project).select_related("lot")
+        self.fields["second_planning"].queryset = ProjectPlan.objects.filter(lot__project=presentation.project).select_related("lot")
+        self.fields["jira_snapshot"].queryset = presentation.project.jira_snapshots.all()
+        self.fields["second_jira_snapshot"].queryset = presentation.project.jira_snapshots.all()
+        self.fields["planning"].required = False
+        self.fields["jira_snapshot"].required = False
+        self.fields["second_planning"].required = False
+        self.fields["second_jira_snapshot"].required = False
+
+    def clean(self):
+        data = super().clean()
+        if data.get("content_type") == PresentationSlide.ContentType.PLANNING and not data.get("planning"):
+            self.add_error("planning", "Choisissez le planning à afficher.")
+        if data.get("content_type") == PresentationSlide.ContentType.JIRA and not data.get("jira_snapshot"):
+            self.add_error("jira_snapshot", "Choisissez le snapshot Jira à afficher.")
+        if data.get("content_type") != PresentationSlide.ContentType.PLANNING:
+            data["planning"] = None
+        if data.get("content_type") != PresentationSlide.ContentType.JIRA:
+            data["jira_snapshot"] = None
+        if data.get("content_type") != PresentationSlide.ContentType.RIDA:
+            data["rida_kind_filter"] = ""
+            data["rida_priority_filter"] = ""
+        elif data.get("rida_kind_filter") not in ("", Entry.Kind.ACTION):
+            data["rida_priority_filter"] = ""
+        if data.get("content_type") != PresentationSlide.ContentType.TEXT:
+            data["text_content"] = ""
+        if data.get("layout") == PresentationSlide.Layout.TWO_COLUMNS:
+            if data.get("second_content_type") == PresentationSlide.ContentType.PLANNING and not data.get("second_planning"):
+                self.add_error("second_planning", "Choisissez le planning à afficher.")
+            if data.get("second_content_type") == PresentationSlide.ContentType.JIRA and not data.get("second_jira_snapshot"):
+                self.add_error("second_jira_snapshot", "Choisissez le snapshot Jira à afficher.")
+        else:
+            data["second_content_type"] = ""
+            data["second_planning"] = None
+            data["second_jira_snapshot"] = None
+            data["second_rida_kind_filter"] = ""
+            data["second_rida_priority_filter"] = ""
+            data["second_text_content"] = ""
+        if data.get("second_content_type") != PresentationSlide.ContentType.PLANNING:
+            data["second_planning"] = None
+        if data.get("second_content_type") != PresentationSlide.ContentType.JIRA:
+            data["second_jira_snapshot"] = None
+        if data.get("second_content_type") != PresentationSlide.ContentType.RIDA:
+            data["second_rida_kind_filter"] = ""
+            data["second_rida_priority_filter"] = ""
+        elif data.get("second_rida_kind_filter") not in ("", Entry.Kind.ACTION):
+            data["second_rida_priority_filter"] = ""
+        if data.get("second_content_type") != PresentationSlide.ContentType.TEXT:
+            data["second_text_content"] = ""
+        if "text_content" in data:
+            data["text_content"] = sanitize_rich_text(data["text_content"])
+        if "second_text_content" in data:
+            data["second_text_content"] = sanitize_rich_text(data["second_text_content"])
+        return data
 
 
 class MeetingForm(forms.ModelForm):

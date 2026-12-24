@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+{% block title %}{{ presentation.title }} · Présentation{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/suneditor@3.4.3/dist/suneditor.min.css">
+<section class="space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <p class="text-sm text-slate-500">{{ presentation.project.name }}</p>
+      <h1 id="presentation-heading" class="text-2xl font-semibold text-slate-800">{{ presentation.title }}</h1>
+      <p class="mt-1 text-sm text-slate-500">Chaque slide est au format 16:9. Choisissez un contenu unique ou une disposition en deux colonnes.</p>
+    </div>
+    <div class="flex gap-2">
+      <a href="{% url 'preview_presentation' presentation.pk %}" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700">Prévisualiser</a>
+      <button id="presentation-pptx-export" type="button" data-pptx-export data-filename="{{ presentation.title }}" data-preview-url="{% url 'preview_presentation' presentation.pk %}" data-risk-matrix-url="{% url 'risk_index' presentation.project_id %}" data-export-url="{% url 'export_presentation_pptx' presentation.pk %}" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700">Exporter en PPTX</button>
+      <form method="post">{% csrf_token %}<button name="action" value="add_slide" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700">Ajouter un slide</button></form>
+      <form method="post" onsubmit="return confirm('Supprimer cette présentation et tous ses slides ?')">{% csrf_token %}<button name="action" value="delete_presentation" class="rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-medium text-rose-600">Supprimer</button></form>
+    </div>
+  </div>
+
+  <form method="post" id="presentation-title-form" data-autosave-url="{% url 'autosave_presentation_title' presentation.pk %}" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
+    {% csrf_token %}<input type="hidden" name="action" value="update_title">
+    <label class="max-w-xl flex-1"><span class="field-label">Titre de la présentation</span><input class="field" name="title" value="{{ presentation.title }}" maxlength="200" required></label>
+    <span data-title-save-status class="w-full text-right text-xs text-slate-400" role="status" aria-live="polite">Enregistrement automatique activé</span>
+  </form>
+
+  <div id="presentation-slides" data-reorder-url="{% url 'reorder_presentation_slides' presentation.pk %}" class="space-y-2">
+  <p id="slide-order-status" class="min-h-4 text-right text-xs text-slate-400" role="status" aria-live="polite">Glissez les slides avec la poignée pour modifier leur ordre.</p>
+  {% for slide, form in slide_forms %}
+  <article class="slide-card overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft" data-slide-card data-slide-id="{{ slide.pk }}">
+    <div class="flex items-start gap-2 p-2">
+      <button type="button" draggable="true" data-slide-drag class="mt-1 grid h-8 w-8 shrink-0 cursor-grab place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing" aria-label="Déplacer le slide {{ forloop.counter }}" title="Glisser pour réordonner le slide">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" /></svg>
+      </button>
+      <details class="slide-editor min-w-0 flex-1" data-slide-id="{{ slide.pk }}" open>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg p-1 text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <span class="flex min-w-0 items-center gap-3"><span class="shrink-0 font-semibold" data-slide-number>Slide {{ forloop.counter }}</span><span class="truncate text-sm text-slate-500" data-slide-title>{{ slide.title|default:'Sans titre' }}</span></span>
+          <span class="slide-toggle-label grid h-9 w-9 shrink-0 place-items-center rounded-lg text-accent hover:bg-indigo-50" aria-hidden="true">
+            <svg class="when-closed h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.687a1.875 1.875 0 1 1 2.652 2.652l-9.193 9.193a4.5 4.5 0 0 1-1.897 1.13L7.5 16.5l.725-2.611a4.5 4.5 0 0 1 1.13-1.897l7.507-7.505Zm0 0L19.5 7.125M18 14.25v4.125A2.625 2.625 0 0 1 15.375 21H5.625A2.625 2.625 0 0 1 3 18.375V8.625A2.625 2.625 0 0 1 5.625 6H9.75" /></svg>
+            <svg class="when-open h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>
+          </span>
+          <span class="sr-only"><span class="when-open">Replier les champs du slide {{ forloop.counter }}</span><span class="when-closed">Modifier le slide {{ forloop.counter }}</span></span>
+        </summary>
+        <form method="post" data-autosave-url="{% url 'autosave_presentation_slide' presentation.pk slide.pk %}" class="mt-1 grid gap-2 border-t border-slate-100 pt-2">
+          {% csrf_token %}<input type="hidden" name="slide_id" value="{{ slide.pk }}">
+          <label><span class="field-label">Titre du slide</span>{{ form.title }}{{ form.title.errors }}</label>
+          <label class="max-w-sm"><span class="field-label">Disposition</span>{{ form.layout }}{{ form.layout.errors }}</label>
+          <section class="rounded-lg border border-slate-200 p-2" data-slide-slot="first">
+            <h2 class="mb-2 text-sm font-semibold text-slate-700">{% if form.layout.value == 'two_columns' %}Colonne 1{% else %}Contenu du slide{% endif %}</h2>
+            <div class="grid gap-2 md:grid-cols-3" data-slot-fields>
+              <label><span class="field-label">Type de contenu</span>{{ form.content_type }}{{ form.content_type.errors }}</label>
+              <label data-slot-planning><span class="field-label">Planning</span>{{ form.planning }}{{ form.planning.errors }}</label>
+              <label data-slot-jira><span class="field-label">Snapshot Jira</span>{{ form.jira_snapshot }}{{ form.jira_snapshot.errors }}</label>
+              <label data-slot-consolidation><span class="field-label">Consolidation Jira</span>{{ form.jira_consolidation }}{{ form.jira_consolidation.errors }}</label>
+              <label data-slot-rida-filter><span class="field-label">Type d’élément RIDA</span>{{ form.rida_kind_filter }}{{ form.rida_kind_filter.errors }}</label>
+              <label data-slot-rida-priority><span class="field-label">Priorité des actions</span>{{ form.rida_priority_filter }}{{ form.rida_priority_filter.errors }}</label>
+            </div>
+            <label class="mt-1 block" data-slot-rich><span class="field-label">Texte riche</span>{{ form.text_content }}{{ form.text_content.errors }}<span class="mt-1 block text-xs text-slate-400">Le texte est ajusté à l’espace du slide.</span></label>
+          </section>
+          <section class="hidden rounded-lg border border-slate-200 p-2" data-slide-slot="second">
+            <h2 class="mb-2 text-sm font-semibold text-slate-700">Colonne 2</h2>
+            <div class="grid gap-2 md:grid-cols-3" data-slot-fields>
+              <label><span class="field-label">Type de contenu</span>{{ form.second_content_type }}{{ form.second_content_type.errors }}</label>
+              <label data-slot-planning><span class="field-label">Planning</span>{{ form.second_planning }}{{ form.second_planning.errors }}</label>
+              <label data-slot-jira><span class="field-label">Snapshot Jira</span>{{ form.second_jira_snapshot }}{{ form.second_jira_snapshot.errors }}</label>
+              <label data-slot-consolidation><span class="field-label">Consolidation Jira</span>{{ form.second_jira_consolidation }}{{ form.second_jira_consolidation.errors }}</label>
+              <label data-slot-rida-filter><span class="field-label">Type d’élément RIDA</span>{{ form.second_rida_kind_filter }}{{ form.second_rida_kind_filter.errors }}</label>
+              <label data-slot-rida-priority><span class="field-label">Priorité des actions</span>{{ form.second_rida_priority_filter }}{{ form.second_rida_priority_filter.errors }}</label>
+            </div>
+            <label class="mt-1 block" data-slot-rich><span class="field-label">Texte riche</span>{{ form.second_text_content }}{{ form.second_text_content.errors }}<span class="mt-1 block text-xs text-slate-400">Le texte est ajusté à l’espace de la colonne.</span></label>
+          </section>
+          <div data-gantt-options-anchor></div>
+          <div class="mt-2 grid gap-2 sm:grid-cols-2" data-gantt-options hidden>
+            <label><span class="field-label">Couleurs du Gantt</span>{{ form.planning_gantt_color_mode }}{{ form.planning_gantt_color_mode.errors }}</label>
+            <label><span class="field-label">Dates du Gantt</span>{{ form.planning_gantt_date_mode }}{{ form.planning_gantt_date_mode.errors }}</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3"><span data-slide-save-status class="text-xs text-slate-400" role="status" aria-live="polite">Enregistrement automatique activé</span></div>
+        </form>
+      </details>
+      <form method="post" class="shrink-0" onsubmit="return confirm('Supprimer ce slide ?')">
+        {% csrf_token %}<input type="hidden" name="action" value="delete_slide"><input type="hidden" name="slide_id" value="{{ slide.pk }}">
+        <button class="grid h-9 w-9 place-items-center rounded-lg text-rose-600 hover:bg-rose-50" aria-label="Supprimer le slide {{ forloop.counter }}" title="Supprimer ce slide">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="h-5 w-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-5.788 0L8.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.247 2.077H8.084a2.25 2.25 0 0 1-2.247-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0C9.16 2.313 8.25 3.297 8.25 4.477v.916m7.5 0a50.093 50.093 0 0 0-7.5 0" /></svg>
+        </button>
+      </form>
+    </div>
+  </article>
+  {% empty %}
+  <div class="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">Aucun slide pour le moment.</div>
+  {% endfor %}
+  </div>
+
+  <a class="text-sm font-medium text-accent" href="{% url 'project_presentations_index' presentation.project_id %}">← Retour aux présentations</a>
+</section>
+<style>
+  .slide-card.dragging{opacity:.45}
+  .slide-card.drop-before{border-top:3px solid #5d5ce2}
+  .slide-card.drop-after{border-bottom:3px solid #5d5ce2}
+  .slide-editor summary::-webkit-details-marker{display:none}
+  .slide-editor:not([open]) .when-open,.slide-editor[open] .when-closed{display:none}
+  .slide-editor [hidden]{display:none!important}
+  .slide-editor .field{padding:.42rem .58rem;border-radius:.5rem;font-size:.875rem;line-height:1.35}
+  .slide-editor .field-label{margin-bottom:.2rem;font-size:.72rem}
+  .slide-editor [data-slide-slot]{padding:.55rem}
+  .slide-editor [data-slide-slot]>h2{margin-bottom:.4rem}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/suneditor@3.4.3/dist/suneditor.min.js"></script>
+<script>
+const bindPresentationAutosave = (form, status, colorClass = 'text-slate-400') => {
+  let timer = null;
+  let saving = false;
+  let changedDuringSave = false;
+  const setStatus = (text, color = colorClass) => {
+    status.textContent = text;
+    status.classList.remove('text-slate-400', 'text-slate-500', 'text-rose-600', 'text-emerald-700');
+    status.classList.add(color);
+  };
+  const save = async () => {
+    timer = null;
+    if (saving) { changedDuringSave = true; return; }
+    saving = true;
+    changedDuringSave = false;
+    setStatus('Enregistrement…', 'text-slate-500');
+    try {
+      const response = await fetch(form.dataset.autosaveUrl, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'},
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const messages = Object.values(data.errors || {}).flat().map((error) => typeof error === 'string' ? error : error.message);
+        setStatus(data.error || messages[0] || 'Enregistrement impossible. Vérifiez les champs.', 'text-rose-600');
+      } else {
+        setStatus('Enregistré automatiquement', 'text-emerald-700');
+      }
+    } catch (_error) {
+      setStatus('Enregistrement impossible. Vérifiez votre connexion.', 'text-rose-600');
+    } finally {
+      saving = false;
+      if (changedDuringSave) scheduleSave();
+    }
+  };
+  const scheduleSave = () => {
+    clearTimeout(timer);
+    setStatus('Modifications en attente…', 'text-slate-500');
+    timer = setTimeout(save, 700);
+  };
+  form.addEventListener('input', scheduleSave);
+  form.addEventListener('change', scheduleSave);
+  const slideCard = form.closest('[data-slide-card]');
+  const slideTitle = form.querySelector('[name="title"]');
+  if (slideCard && slideTitle) {
+    slideTitle.addEventListener('input', () => {
+      slideCard.querySelector('[data-slide-title]').textContent = slideTitle.value || 'Sans titre';
+    });
+  }
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    clearTimeout(timer);
+    save();
+  });
+  window.addEventListener('beforeunload', (event) => {
+    if (saving || timer !== null) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+};
+
+const titleForm = document.getElementById('presentation-title-form');
+if (titleForm) {
+  const titleInput = titleForm.querySelector('[name="title"]');
+  const heading = document.getElementById('presentation-heading');
+  titleInput.addEventListener('input', () => { heading.textContent = titleInput.value || 'Présentation'; });
+  bindPresentationAutosave(titleForm, titleForm.querySelector('[data-title-save-status]'));
+}
+
+document.querySelectorAll('.slide-editor form[data-autosave-url]').forEach((form) => {
+  bindPresentationAutosave(form, form.querySelector('[data-slide-save-status]'));
+});
+
+const slideList = document.getElementById('presentation-slides');
+if (slideList) {
+  const orderStatus = document.getElementById('slide-order-status');
+  const cards = () => Array.from(slideList.children).filter((child) => child.matches('[data-slide-card]'));
+  const currentIds = () => cards().map((card) => Number(card.dataset.slideId));
+  let draggedCard = null;
+  let initialOrder = [];
+  let dropHandled = false;
+  const updateSlideLabels = () => cards().forEach((card, index) => {
+    const number = index + 1;
+    card.querySelector('[data-slide-number]').textContent = `Slide ${number}`;
+    card.querySelector('[data-slide-drag]').setAttribute('aria-label', `Déplacer le slide ${number}`);
+    card.querySelectorAll('.sr-only .when-open, .sr-only .when-closed').forEach((label) => {
+      label.textContent = `${label.classList.contains('when-open') ? 'Replier' : 'Modifier'} les champs du slide ${number}`;
+    });
+    const deleteButton = card.querySelector('[aria-label^="Supprimer le slide"]');
+    if (deleteButton) {
+      deleteButton.setAttribute('aria-label', `Supprimer le slide ${number}`);
+      deleteButton.title = `Supprimer le slide ${number}`;
+    }
+  });
+  const restoreOrder = (ids) => {
+    const byId = new Map(cards().map((card) => [Number(card.dataset.slideId), card]));
+    ids.forEach((id) => { if (byId.has(id)) slideList.append(byId.get(id)); });
+    updateSlideLabels();
+  };
+  const saveOrder = async () => {
+    const ids = currentIds();
+    if (ids.length === initialOrder.length && ids.every((id, index) => id === initialOrder[index])) return;
+    orderStatus.textContent = 'Enregistrement de l’ordre…';
+    orderStatus.className = 'min-h-4 text-right text-xs text-slate-500';
+    try {
+      const response = await fetch(slideList.dataset.reorderUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': titleForm.querySelector('[name="csrfmiddlewaretoken"]').value,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({slide_ids: ids}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Impossible d’enregistrer le nouvel ordre.');
+      orderStatus.textContent = 'Ordre enregistré.';
+      orderStatus.className = 'min-h-4 text-right text-xs text-emerald-700';
+      initialOrder = ids;
+    } catch (error) {
+      restoreOrder(initialOrder);
+      orderStatus.textContent = error.message;
+      orderStatus.className = 'min-h-4 text-right text-xs text-rose-600';
+    }
+  };
+  slideList.addEventListener('dragstart', (event) => {
+    const handle = event.target.closest('[data-slide-drag]');
+    if (!handle) { event.preventDefault(); return; }
+    draggedCard = handle.closest('[data-slide-card]');
+    initialOrder = currentIds();
+    dropHandled = false;
+    draggedCard.classList.add('dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', draggedCard.dataset.slideId);
+  });
+  slideList.addEventListener('dragover', (event) => {
+    if (!draggedCard) return;
+    event.preventDefault();
+    const target = event.target.closest('[data-slide-card]');
+    if (!target || target === draggedCard) return;
+    const insertAfter = event.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2;
+    target.classList.toggle('drop-before', !insertAfter);
+    target.classList.toggle('drop-after', insertAfter);
+    cards().filter((card) => card !== target).forEach((card) => card.classList.remove('drop-before', 'drop-after'));
+    slideList.insertBefore(draggedCard, insertAfter ? target.nextElementSibling : target);
+  });
+  slideList.addEventListener('drop', (event) => {
+    if (!draggedCard) return;
+    event.preventDefault();
+    dropHandled = true;
+    updateSlideLabels();
+    saveOrder();
+  });
+  slideList.addEventListener('dragend', () => {
+    if (!draggedCard) return;
+    draggedCard.classList.remove('dragging');
+    cards().forEach((card) => card.classList.remove('drop-before', 'drop-after'));
+    if (!dropHandled) { updateSlideLabels(); saveOrder(); }
+    draggedCard = null;
+  });
+}
+
+document.querySelectorAll('.slide-editor[data-slide-id]').forEach((details) => { const key = `presentation-{{ presentation.pk }}-slide-${details.dataset.slideId}-open`; try { const saved = localStorage.getItem(key); if (saved !== null) details.open = saved === 'true'; } catch (_error) {} details.addEventListener('toggle', () => { try { localStorage.setItem(key, String(details.open)); } catch (_error) {} }); });
+const initSlideRichEditor = (source) => {
+  if (!window.SUNEDITOR || source.dataset.editorReady === 'true') return;
+  if (!source.closest('details')?.open) return;
+  const editor = SUNEDITOR.create(source, {
+    plugins: SUNEDITOR.plugins,
+    value: source.value,
+    height: '170px',
+    minHeight: '140px',
+    maxHeight: '240px',
+    elementWhitelist: 'h1|h2|h3|h4|h5|h6|hr|table|caption|colgroup|col|thead|tbody|tfoot|tr|th|td|del',
+    attributeWhitelist: { a: 'href', td: 'colspan|rowspan', th: 'colspan|rowspan' },
+    buttonList: [
+      ['undo', 'redo'],
+      ['blockStyle'],
+      ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript'],
+      ['align', 'list', 'outdent', 'indent'],
+      ['link', 'table'],
+      ['hr', 'removeFormat']
+    ],
+    defaultStyle: 'font-size: 16px; line-height: 1.6;'
+  });
+  editor.events.onChange = ({ data }) => {
+    source.value = data;
+    source.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  source.dataset.editorReady = 'true';
+};
+document.querySelectorAll('.slide-editor').forEach((details) => details.addEventListener('toggle', () => {
+  if (!details.open) return;
+  details.querySelectorAll('[data-slot-rich]:not([hidden])').forEach((label) => {
+    const slot = label.closest('[data-slide-slot]');
+    if (slot.dataset.slideSlot === 'second' && slot.classList.contains('hidden')) return;
+    initSlideRichEditor(label.querySelector('[data-rich-source]'));
+  });
+}));
+document.querySelectorAll('.slide-editor form').forEach((form) => {
+  const layout = form.querySelector('[name="layout"]');
+  const second = form.querySelector('[data-slide-slot="second"]');
+  const ganttOptions = form.querySelector('[data-gantt-options]');
+  const ganttAnchor = form.querySelector('[data-gantt-options-anchor]');
+  const updateLayout = () => { second.classList.toggle('hidden', layout.value !== 'two_columns'); updateOptions(); };
+  const updateOptions = () => {
+    let planningSlot = null;
+    form.querySelectorAll('[data-slide-content]').forEach((select) => {
+      const slot = select.closest('[data-slide-slot]');
+      if (slot.dataset.slideSlot === 'second' && layout.value !== 'two_columns') return;
+      const type = select.value;
+      slot.querySelector('[data-slot-planning]').hidden = type !== 'planning';
+      slot.querySelector('[data-slot-jira]').hidden = type !== 'jira';
+      slot.querySelector('[data-slot-consolidation]').hidden = type !== 'jira';
+      slot.querySelector('[data-slot-rida-filter]').hidden = type !== 'rida';
+      const ridaKindFilter = slot.querySelector('[data-slot-rida-filter] select');
+      const ridaPriorityLabel = slot.querySelector('[data-slot-rida-priority]');
+      const ridaPrioritySelect = ridaPriorityLabel.querySelector('select');
+      const showRidaPriority = type === 'rida' && (!ridaKindFilter.value || ridaKindFilter.value === 'Action');
+      ridaPriorityLabel.hidden = !showRidaPriority;
+      if (!showRidaPriority) ridaPrioritySelect.value = '';
+      slot.querySelector('[data-slot-rich]').hidden = type !== 'text';
+      if (type === 'text') initSlideRichEditor(slot.querySelector('[data-rich-source]'));
+      if (type === 'planning' && !planningSlot) planningSlot = slot;
+    });
+    if (planningSlot) planningSlot.querySelector('[data-slot-fields]').insertAdjacentElement('afterend', ganttOptions);
+    else ganttAnchor.insertAdjacentElement('afterend', ganttOptions);
+    ganttOptions.hidden = !planningSlot;
+  };
+  layout.addEventListener('change', updateLayout);
+  form.querySelectorAll('[data-slide-content]').forEach((select) => select.addEventListener('change', updateOptions));
+  form.querySelectorAll('[data-slot-rida-filter] select').forEach((select) => select.addEventListener('change', updateOptions));
+  updateLayout();
+});
+</script>
+<p id="pptx-export-status" class="sr-only" role="status" aria-live="polite"></p>
+{% include "actions/partials/presentation_pptx_export_script.html" %}
+{% endblock %}
