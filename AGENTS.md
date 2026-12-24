@@ -124,7 +124,7 @@ Application Django de pilotage multi-projets, en français. Elle évolue par mod
 4. Pour une nouvelle interaction HTMX, gérer à la fois le rendu initial et les réponses partielles, y compris les erreurs de formulaire et les compteurs/pastilles concernés.
 5. Ne pas modifier la configuration de déploiement ou les jeux de données sans nécessité pour la demande.
 6. Exécuter les vérifications/tests uniquement si l’utilisateur le demande; décrire honnêtement les vérifications effectuées et les limites éventuelles.
-7. Mettre à jour la documentation à chaque modification fonctionnelle ou technique : `README.md` pour les fonctionnalités, la configuration et l’usage; `AGENTS.md` pour les conventions d’architecture et les règles à suivre par les prochains agents. Vérifier également les instructions déjà documentées pour éviter qu’elles deviennent obsolètes.
+7. Mettre à jour la documentation à chaque modification fonctionnelle ou technique : `README.md` pour les informations globales, l’installation et la configuration générale; les pages concernées sous `docs/` pour les fonctionnalités; `AGENTS.md` pour les conventions d’architecture et les règles à suivre par les prochains agents. Vérifier également les instructions déjà documentées pour éviter qu’elles deviennent obsolètes.
 8. Utiliser Git pour suivre les modifications lorsqu’un dépôt est disponible : vérifier `git status` et les différences avant d’éditer, préserver les changements préexistants, puis examiner le diff final. Ne jamais ajouter les secrets, fichiers `.env`, bases SQLite, environnements virtuels ou fichiers générés; ajouter explicitement les fichiers ciblés plutôt que de présumer que tout peut être commité.
 
 ## Commandes locales
